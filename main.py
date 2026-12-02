@@ -98,6 +98,10 @@ class AuraBot(commands.Bot):
         for ext in INITIAL_EXTENSIONS:
             await self.load_extension(ext)
         settings_refresh.start()
+        try:
+            await self.load_extension("cogs.hytale")
+        except Exception:
+            logger.warning("Optional Hytale extension failed to load.")
 
     def reset_daily(self):
         today = datetime.utcnow().date()

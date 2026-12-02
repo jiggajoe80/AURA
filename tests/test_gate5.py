@@ -96,7 +96,7 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         with patch.dict(os.environ, {"AURA_SETTINGS_GITHUB_TOKEN":""}):
             await main.bot.setup_hook()
         try:
-            self.assertEqual(len(main.bot.cogs), 15)
+            self.assertEqual(len(set(main.bot.cogs) - {"Hytale"}), 15)
             tree = main.bot.tree
             public = {"event", "flip", "fortune", "joke", "poll", "profile", "quote", "say", "time"}
             private = {
