@@ -1,0 +1,87 @@
+{
+  "protocol_version": 2,
+  "request_id": "71bf6853-0527-4129-b14e-de71304f7316",
+  "operation": "runtime.snapshot",
+  "outcome": "success",
+  "result": {
+    "observations": {
+      "version": {
+        "state": "verified",
+        "source": "running_build",
+        "observed_at": "2026-12-02T23:00:00Z",
+        "value": "0.8.0-pre.7"
+      },
+      "process": {
+        "state": "verified",
+        "source": "game_supervisor",
+        "observed_at": "2026-12-02T23:00:00Z",
+        "value": "running"
+      },
+      "listener": {
+        "state": "verified",
+        "source": "game_listener",
+        "observed_at": "2026-12-02T23:00:00Z",
+        "value": "accepting"
+      },
+      "uptime_seconds": {
+        "state": "verified",
+        "source": "instance_uptime",
+        "observed_at": "2026-12-02T23:00:00Z",
+        "value": 7200
+      },
+      "last_restart": {
+        "state": "verified",
+        "source": "instance_restart",
+        "observed_at": "2026-12-02T23:00:00Z",
+        "value": "2026-12-02T21:00:00Z"
+      },
+      "performance": {
+        "state": "verified",
+        "source": "qualified_game_performance",
+        "observed_at": "2026-12-02T23:00:00Z",
+        "value": "healthy"
+      },
+      "readiness": {
+        "state": "verified",
+        "source": "verified_ready",
+        "observed_at": "2026-12-02T23:00:00Z",
+        "value": "greenlight"
+      },
+      "players_online": {
+        "state": "verified",
+        "source": "connected_sessions",
+        "observed_at": "2026-12-02T23:00:00Z",
+        "value": 2
+      },
+      "capacity": {
+        "state": "verified",
+        "source": "effective_capacity",
+        "observed_at": "2026-12-02T23:00:00Z",
+        "value": 80
+      },
+      "roster": {
+        "state": "verified",
+        "source": "connected_world_membership",
+        "observed_at": "2026-12-02T23:00:00Z",
+        "value": [
+          {
+            "session": "fixture-a",
+            "name": "River Fox",
+            "world": "survival",
+            "last_known": null
+          },
+          {
+            "session": "fixture-b",
+            "name": "Harbor Owl",
+            "world": null,
+            "last_known": {
+              "session": "fixture-b",
+              "world": "lobby",
+              "observed_at": "2026-12-02T22:59:45Z"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

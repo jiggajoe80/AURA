@@ -1,0 +1,40 @@
+{
+  "protocol_version": 2,
+  "request_id": "71bf6853-0527-4129-b14e-de71304f7316",
+  "operation": "runtime.snapshot",
+  "outcome": "success",
+  "result": {
+    "observations": {
+      "version": {
+        "state": "verified",
+        "source": "running_build",
+        "observed_at": "2026-12-02T22:00:00Z",
+        "value": "0.8.0-pre.7"
+      },
+      "process": {
+        "state": "verified",
+        "source": "game_supervisor",
+        "observed_at": "2026-12-02T23:00:00Z",
+        "value": "running"
+      },
+      "readiness": {
+        "state": "unavailable",
+        "source": null,
+        "observed_at": null,
+        "value": null
+      },
+      "players_online": {
+        "state": "verified",
+        "source": "connected_sessions",
+        "observed_at": "2026-12-02T23:00:00Z",
+        "value": 0
+      },
+      "capacity": {
+        "state": "verified",
+        "source": "effective_capacity",
+        "observed_at": "2026-12-02T23:00:00Z",
+        "value": 120
+      }
+    }
+  }
+}

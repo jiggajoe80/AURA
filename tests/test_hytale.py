@@ -48,29 +48,28 @@ async def invoke(cog, name, itx):
 
 
 class OwnerAndDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
-    async def test_owner_gets_private_ping_and_status(self):
+    async def test_owner_gets_public_ping_and_status(self):
         sim = Simulator()
         cog = Hytale(Mock(), Config.from_env(ENABLED), client=BridgeClient(sim))
         self.addAsyncCleanup(cog.cog_unload)
-        for name, phrase, op in (
-            ("ping", "Ping round trip", Operation.PING),
-            ("status", "Status query", Operation.STATUS),
-        ):
+        for name, op in (("ping", Operation.PING), ("status", Operation.STATUS)):
             itx = interaction()
             await invoke(cog, name, itx)
-            itx.response.defer.assert_awaited_once_with(ephemeral=True)
+            itx.response.defer.assert_awaited_once_with(ephemeral=False)
             itx.followup.send.assert_awaited_once()
-            self.assertTrue(itx.followup.send.call_args.kwargs["ephemeral"])
-            body = itx.followup.send.call_args.args[0]
-            self.assertIn("HTLL v0.1.1", body)
-            self.assertIn("Soft ping passed", body)
-            self.assertIn(phrase, body)
-            self.assertIn("Simulation only", body)
-            self.assertIn("Hytale runtime liveness unqualified", body)
-            self.assertIn("Administrative mutations disabled", body)
+            call = itx.followup.send.call_args
+            self.assertFalse(call.kwargs["ephemeral"])
+            self.assertEqual(call.kwargs["allowed_mentions"].to_dict(), {"parse": []})
+            if name == "ping":
+                self.assertIn("HTLL v0.2.0", call.args[0])
+                self.assertIn("Simulated", call.args[0])
+            else:
+                embeds = call.kwargs["embeds"]
+                self.assertEqual(len(embeds), 3)
+                self.assertIn("Simulated", embeds[0].fields[1].value)
+                self.assertEqual(embeds[1].fields[-1].value, "UNKNOWN")
             request = sim.requests[-1]
             self.assertEqual(request.operation, op)
-            self.assertIn(request.request_id, body)
             self.assertEqual(UUID(request.request_id).version, 4)
             self.assertEqual(request.body()["inputs"], {})
         self.assertNotEqual(sim.requests[0].request_id, sim.requests[1].request_id)
@@ -99,16 +98,16 @@ class OwnerAndDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         wrong.response.send_message.assert_awaited_once_with("Access denied.", ephemeral=True)
         owner = interaction()
         await invoke(cog, "status", owner)
-        self.assertIn("Owner and TLL guild verified", owner.response.send_message.call_args.args[0])
-        self.assertNotIn("Soft ping passed", owner.response.send_message.call_args.args[0])
+        self.assertFalse(owner.followup.send.call_args.kwargs["ephemeral"])
+        self.assertEqual(owner.followup.send.call_args.kwargs["embeds"][0].fields[2].value, "Unknown")
 
-    async def test_disabled_and_missing_transport_are_private_and_make_no_request(self):
+    async def test_disabled_and_missing_transport_remain_public_and_make_no_request(self):
         sim = Simulator()
-        for env, message in (
-            ({**ENABLED, "AURA_HYTALE_ENABLED": "false"}, "Integration disabled"),
-            ({**ENABLED, "AURA_HYTALE_ENABLED": "TRUE"}, "Integration disabled"),
-            ({**ENABLED, "AURA_HYTALE_BRIDGE_TOKEN": ""}, "Bridge not configured"),
-            ({**ENABLED, "AURA_HYTALE_BRIDGE_URL": "http://receiver.invalid/x"}, "Bridge not configured"),
+        for env in (
+            {**ENABLED, "AURA_HYTALE_ENABLED": "false"},
+            {**ENABLED, "AURA_HYTALE_ENABLED": "TRUE"},
+            {**ENABLED, "AURA_HYTALE_BRIDGE_TOKEN": ""},
+            {**ENABLED, "AURA_HYTALE_BRIDGE_URL": "http://receiver.invalid/x"},
         ):
             config = Config.from_env(env)
             cog = Hytale(Mock(), config, client=BridgeClient(sim) if not config.enabled else None)
@@ -116,27 +115,26 @@ class OwnerAndDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
             for command in ("ping", "status"):
                 itx = interaction()
                 await invoke(cog, command, itx)
-                self.assertIn(message, itx.response.send_message.call_args.args[0])
-                self.assertTrue(itx.response.send_message.call_args.kwargs["ephemeral"])
-                itx.response.defer.assert_not_awaited()
-                itx.followup.send.assert_not_awaited()
+                call = itx.followup.send.call_args
+                self.assertFalse(call.kwargs["ephemeral"])
+                if command == "ping":
+                    self.assertIn("Secure connection: Unknown", call.args[0])
+                else:
+                    self.assertEqual(call.kwargs["embeds"][0].fields[2].value, "Unknown")
         self.assertEqual(sim.requests, [])
 
     async def test_failure_diagnostics_and_secret_redaction(self):
-        for fault, diagnostic in (
-            ("401", "authentication rejected"), ("unreachable", "unreachable"),
-            ("incompatible", "Incompatible bridge protocol"), ("wrong_id", "Outcome uncertain"),
-            ("untrusted_data", "Invalid bridge response"), ("bad_json", "Invalid bridge response"),
-        ):
+        for fault in ("401", "unreachable", "incompatible", "wrong_id", "untrusted_data", "bad_json"):
             cog = Hytale(Mock(), Config.from_env(ENABLED), client=BridgeClient(Simulator(fault)))
             self.addAsyncCleanup(cog.cog_unload)
             itx = interaction()
             await invoke(cog, "status", itx)
-            body = itx.followup.send.call_args.args[0]
-            self.assertIn(diagnostic, body)
-            self.assertNotIn(SECRET, body)
-            self.assertNotIn("synthetic-private-token-value", body)
-            self.assertTrue(itx.followup.send.call_args.kwargs["ephemeral"])
+            call = itx.followup.send.call_args
+            body = str([e.to_dict() for e in call.kwargs["embeds"]])
+            self.assertEqual(call.kwargs["embeds"][0].fields[2].value, "Unknown")
+            for forbidden in (SECRET, "synthetic-private-token-value", "authentication rejected", "request_id"):
+                self.assertNotIn(forbidden, body)
+            self.assertFalse(call.kwargs["ephemeral"])
         config = Config.from_env(ENABLED)
         self.assertNotIn(SECRET, repr(config))
         self.assertNotIn(ENABLED["AURA_HYTALE_BRIDGE_URL"], repr(config))
@@ -147,7 +145,7 @@ class OwnerAndDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
             await invoke(cog, "ping", itx)
         self.assertNotIn(SECRET, " ".join(log.output))
         self.assertNotIn(SECRET, itx.followup.send.call_args.args[0])
-        self.assertIn("uncertain", itx.followup.send.call_args.args[0])
+        self.assertIn("Unknown", itx.followup.send.call_args.args[0])
 
     def test_rejects_unsafe_configuration(self):
         for url in (

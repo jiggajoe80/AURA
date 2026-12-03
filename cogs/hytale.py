@@ -6,6 +6,8 @@ import asyncio
 from dataclasses import dataclass
 import logging
 import os
+import time
+from urllib.parse import urlsplit
 from typing import Mapping
 
 import discord
@@ -13,32 +15,28 @@ from discord import app_commands
 from discord.ext import commands
 
 from htll_publication import COMMANDS, publish
-from hytale_bridge import BridgeClient, Detail, HttpsTransport, Operation, Origin, Outcome, Target
+from hytale_bridge import BridgeClient, HttpsTransport, Operation, Origin, Outcome, Target
+from htll_dashboard import connectivity, render_dashboard
 
 
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 OWNER_ID = 269630700058050562
 TLL_GUILD_ID = 1270856120377802793
 GUILD_SYNC_TIMEOUT_SECONDS = 15.0
 logger = logging.getLogger(__name__)
-FOOTER = "\nHytale runtime liveness unqualified. Administrative mutations disabled."
 
-OUTCOMES = {
-    Outcome.FAILURE: "Receiver reported failure.",
-    Outcome.UNAVAILABLE: "Bridge unavailable.",
-    Outcome.UNCERTAIN: "Outcome uncertain.",
-}
-DETAILS = {
-    Detail.AUTHENTICATION_REJECTED: "Bridge authentication rejected.",
-    Detail.UNREACHABLE: "Bridge unreachable.",
-    Detail.TIMEOUT: "Bridge request timed out.",
-    Detail.INVALID_RESPONSE: "Invalid bridge response.",
-    Detail.INCOMPATIBLE_PROTOCOL: "Incompatible bridge protocol.",
-    Detail.CORRELATION_MISMATCH: "Bridge response identifiers did not match.",
-    Detail.INTERRUPTED: "Bridge connection interrupted.",
-    Detail.BUSY: "Bridge diagnostic capacity is busy.",
-    Detail.CLOSED: "Bridge client is closed.",
-}
+
+def snapshot_target(env, primary):
+    if primary is None:
+        return None
+    target = Target.from_values(env.get("AURA_HTLL_SNAPSHOT_URL", ""), primary.token)
+    if target is None:
+        return None
+    source, candidate = urlsplit(primary.url), urlsplit(target.url)
+    if (candidate.path != "/htll/v2"
+            or (source.hostname, source.port or 443) != (candidate.hostname, candidate.port or 443)):
+        return None
+    return target
 
 
 @dataclass(frozen=True)
@@ -47,17 +45,20 @@ class Config:
     publish_commands: bool
     target: Target | None
     owned_ids: Mapping[str, str]
+    snapshot_target: Target | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> Config:
         keys = {"htll-ping": "AURA_HTLL_PING_COMMAND_ID", "htll-status": "AURA_HTLL_STATUS_COMMAND_ID"}
+        target = Target.from_values(
+            env.get("AURA_HYTALE_BRIDGE_URL", ""),
+            env.get("AURA_HYTALE_BRIDGE_TOKEN", ""),
+        )
         return cls(
             enabled=env.get("AURA_HYTALE_ENABLED", "") == "true",
             publish_commands=env.get("AURA_HYTALE_PUBLISH_COMMANDS", "") == "true",
-            target=Target.from_values(
-                env.get("AURA_HYTALE_BRIDGE_URL", ""),
-                env.get("AURA_HYTALE_BRIDGE_TOKEN", ""),
-            ),
+            target=target,
+            snapshot_target=snapshot_target(env, target),
             owned_ids={name: env[key] for name, key in keys.items() if env.get(key)},
         )
 
@@ -81,52 +82,50 @@ class Hytale(commands.Cog):
     async def status(self, interaction: discord.Interaction) -> None:
         await self._diagnose(interaction, Operation.STATUS)
 
+    async def _safe_query(self, operation):
+        if not self._config.enabled or self._client is None:
+            return None
+        try:
+            result = await self._client.query(operation)
+            if result.origin is Origin.HTTPS:
+                logger.info("HTLL %s request %s: %s", operation.value, result.request_id, result.outcome.value)
+            return result
+        except Exception:
+            logger.warning("HTLL diagnostic failed unexpectedly.")
+            return None
+
     async def _diagnose(self, interaction: discord.Interaction, operation: Operation) -> None:
-        config = self._config
         if interaction.user.id != OWNER_ID or interaction.guild_id != TLL_GUILD_ID:
             await interaction.response.send_message("Access denied.", ephemeral=True)
             return
 
-        heading = f"HTLL v{VERSION}. Owner and TLL guild verified."
-        if not config.enabled:
-            await interaction.response.send_message(
-                heading + "\nIntegration disabled." + FOOTER, ephemeral=True,
-            )
-            return
-        if self._client is None:
-            await interaction.response.send_message(
-                heading + "\nBridge not configured. Check the dedicated HTTPS settings." + FOOTER,
-                ephemeral=True,
-            )
-            return
-
-        heading += " Soft ping passed. Integration enabled. Bridge configuration present."
-        await interaction.response.defer(ephemeral=True)
-        try:
-            result = await self._client.query(operation)
-        except Exception:
-            # Exception details may include a URL, token, or remote response.
-            logger.warning("Hytale bridge diagnostic failed unexpectedly.")
-            await interaction.followup.send(
-                heading + "\nDiagnostic outcome uncertain." + FOOTER, ephemeral=True,
-            )
+        await interaction.response.defer(ephemeral=False)
+        mentions = discord.AllowedMentions.none()
+        if operation is Operation.PING:
+            result = await self._safe_query(operation)
+            receiver, connection, latency = connectivity(result)
+            if result is None or result.outcome is not Outcome.SUCCESS:
+                text = f"HTLL v{VERSION} ping · Secure connection: Unknown"
+            else:
+                text = (f"HTLL v{VERSION} ping · Receiver: {receiver} · Secure connection: {connection}"
+                        f" · Bridge response time: {latency}")
+            await interaction.followup.send(text, ephemeral=False, allowed_mentions=mentions)
             return
 
-        origin = "Simulator" if result.origin is Origin.SIMULATED else "Hard ping (HTTPS receiver)"
-        if result.outcome is Outcome.SUCCESS:
-            action = "Ping round trip" if operation is Operation.PING else "Status query"
-            summary = f"{origin}: {action} succeeded. Receiver {result.receiver}."
+        if self._config.snapshot_target is not None:
+            bridge, runtime = await asyncio.gather(
+                self._safe_query(Operation.STATUS), self._safe_query(Operation.SNAPSHOT)
+            )
         else:
-            summary = f"{origin}: {OUTCOMES[result.outcome]}"
-            detail = DETAILS.get(result.detail)
-            if detail:
-                summary += f" {detail}"
-        if result.origin is Origin.SIMULATED:
-            summary += " Simulation only."
-        await interaction.followup.send(
-            f"{heading}\n{summary}\nRequest {result.request_id}." + FOOTER,
-            ephemeral=True,
+            bridge, runtime = await self._safe_query(Operation.STATUS), None
+        started = getattr(self._bot, "htll_started_monotonic", None)
+        uptime = max(0.0, time.monotonic() - started) if type(started) is float else None
+        embeds = render_dashboard(
+            bridge, uptime, runtime.snapshot if runtime else None,
+            runtime=runtime,
+            simulated=runtime is not None and runtime.origin is Origin.SIMULATED,
         )
+        await interaction.followup.send(embeds=embeds, ephemeral=False, allowed_mentions=mentions)
 
     @commands.Cog.listener("on_ready")
     async def sync_commands(self) -> None:
@@ -159,7 +158,8 @@ async def setup(bot: commands.Bot) -> None:
     config = Config.from_env(os.environ)
     client = None
     if config.enabled and config.target is not None:
-        client = BridgeClient(HttpsTransport(config.target))
+        snapshot = HttpsTransport(config.snapshot_target) if config.snapshot_target else None
+        client = BridgeClient(HttpsTransport(config.target), snapshot_transport=snapshot)
     cog = Hytale(bot, config, client=client)
     for command in (cog.ping, cog.status):
         app_commands.guilds(TLL_GUILD_ID)(command)

@@ -10,6 +10,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from flask import Flask
 from threading import Thread
+from time import monotonic
 
 # ────────────── CONFIG ──────────────
 load_dotenv()
@@ -92,6 +93,7 @@ class AuraBot(commands.Bot):
         self.settings = Settings()
         self.scheduled_posts_after = datetime.utcnow() + timedelta(seconds=QUIET_SECONDS)
         self.booted_at = None
+        self.htll_started_monotonic = monotonic()
 
     async def setup_hook(self):
         await self.settings.refresh()
