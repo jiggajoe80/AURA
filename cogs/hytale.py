@@ -19,7 +19,7 @@ from hytale_bridge import BridgeClient, HttpsTransport, Operation, Origin, Outco
 from htll_dashboard import connectivity, render_dashboard
 
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 OWNER_ID = 269630700058050562
 TLL_GUILD_ID = 1270856120377802793
 GUILD_SYNC_TIMEOUT_SECONDS = 15.0
@@ -122,7 +122,7 @@ class Hytale(commands.Cog):
         uptime = max(0.0, time.monotonic() - started) if type(started) is float else None
         embeds = render_dashboard(
             bridge, uptime, runtime.snapshot if runtime else None,
-            runtime=runtime,
+            version=VERSION, runtime=runtime,
             simulated=runtime is not None and runtime.origin is Origin.SIMULATED,
         )
         await interaction.followup.send(embeds=embeds, ephemeral=False, allowed_mentions=mentions)

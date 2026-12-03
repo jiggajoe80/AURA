@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import hytale_bridge as hb
 from cogs.hytale import Config, Hytale
-from htll_dashboard import render_dashboard
+from htll_dashboard import render_dashboard as render_production_dashboard, _duration, _restart
 from htll_snapshot import decode_snapshot, Population, Snapshot
 from test_hytale import ENABLED, invoke, interaction
 
@@ -28,8 +28,22 @@ def sample():
     return fixture("Snapshot.Full.json")["result"]
 
 
+def render_dashboard(*args, **kwargs):
+    return render_production_dashboard(*args, version="0.2.1", **kwargs)
+
+
 def flat(embeds):
-    return {f.name: f.value for e in embeds for f in e.fields}
+    fields = {}
+    for field in embeds[0].fields:
+        if field.name in ("System Status", "Hytale Runtime"):
+            for line in field.value.splitlines()[1:-1]:
+                label, value = line.split("  ", 1)
+                fields[label] = value.strip()
+        elif field.name == "Community Activity":
+            fields["Players online"] = field.value.split("\n", 1)[1]
+        else:
+            fields[field.name.split(" ", 1)[1]] = field.value
+    return fields
 
 
 class SnapshotTests(unittest.TestCase):
@@ -59,18 +73,18 @@ class SnapshotTests(unittest.TestCase):
 
     def test_gameplay_readiness_cannot_be_inferred_from_process_or_listener(self):
         for state, evidence, expected in (
-            ("greenlight", "verified_ready", "🟢 GREENLIGHT"),
-            ("yellow", "positive_availability", "🟡 YELLOW LIGHT"),
-            ("red", "confirmed_unavailable", "🔴 RED LIGHT"),
-            ("greenlight", "game_supervisor", "UNKNOWN"),
-            ("red", "verified_ready", "UNKNOWN"),
+            ("greenlight", "verified_ready", "Green Light 🟢"),
+            ("yellow", "positive_availability", "Yellow Light 🟡"),
+            ("red", "confirmed_unavailable", "Red Light 🔴"),
+            ("greenlight", "game_supervisor", "Unknown ⚪"),
+            ("red", "verified_ready", "Unknown ⚪"),
         ):
             with self.subTest(state=state, evidence=evidence):
                 data = sample()
                 data["observations"]["readiness"].update(value=state, source=evidence)
                 view = flat(render_dashboard(None, 4, decode_snapshot(data, NOW)))
                 self.assertEqual(view["Gameplay readiness"], expected)
-                self.assertEqual(view["Secure Connection"], "Unknown")
+                self.assertEqual(view["Secure Connection"], "Unknown ⚪")
 
     def test_unreconciled_rosters_keep_independent_total(self):
         def variant(change):
@@ -90,39 +104,66 @@ class SnapshotTests(unittest.TestCase):
                 data = variant(change)
                 self.assertIsNone(data.population)
                 view = flat(render_dashboard(None, 4, data))
-                self.assertEqual(view["Total players online"], "2")
-                self.assertEqual(view["Currently Adventuring"], "Unknown")
-                self.assertEqual(view["Currently Playing Mini-games"], "Unknown")
+                self.assertEqual(view["Players online"].splitlines()[0], "2 / 80")
+                self.assertEqual(view["Currently Adventuring"], "Unknown ⚪")
+                self.assertEqual(view["Currently Playing Mini-games"], "Unknown ⚪")
 
     def test_zero_requires_actual_zero_and_empty_roster_evidence(self):
         payload = sample()
         payload["observations"]["players_online"]["value"] = 0
         payload["observations"]["roster"]["value"] = []
         fields = flat(render_dashboard(None, None, decode_snapshot(payload, NOW)))
-        self.assertEqual(fields["Total players online"], "0")
+        self.assertEqual(fields["Players online"].splitlines()[0], "0 / 80")
         self.assertEqual(fields["Currently Adventuring"], "0 · No players")
         self.assertEqual(fields["Currently Playing Mini-games"], "0 · No players")
 
     def test_exact_layout_and_unknowns(self):
         embeds = render_dashboard(None, None, None)
-        self.assertEqual([e.title for e in embeds], [
-            "♣ The Left Lair | System Status", "Hytale Runtime", "Community Activity"
+        self.assertEqual(len(embeds), 1)
+        embed = embeds[0]
+        self.assertEqual(embed.title, "HTLL System Status 🍀")
+        self.assertEqual(embed.footer.text, "A.U.R.A. × HTLL | v0.2.1")
+        self.assertEqual([f.name for f in embed.fields], [
+            "System Status", "Hytale Runtime", "Community Activity",
+            "⚔️ Currently Adventuring", "🎮 Currently Playing Mini-games",
         ])
-        self.assertEqual([len(e.fields) for e in embeds], [5, 7, 5])
         view = flat(embeds)
-        self.assertTrue(view.pop("A.U.R.A.").startswith("Online"))
-        self.assertEqual({v.lower() for v in view.values()}, {"unknown"})
+        self.assertEqual(list(view)[:12], [
+            "A.U.R.A.", "AURA uptime", "HTLL Receiver", "Secure Connection",
+            "Bridge response time", "Hytale version", "Server process", "Game listener",
+            "Server uptime", "Last restart", "Server performance", "Gameplay readiness",
+        ])
+        self.assertEqual(view.pop("A.U.R.A."), "Online 🟢")
+        self.assertEqual(set(view.values()), {"Unknown ⚪"})
+
+    def test_human_time_and_eastern_daylight_saving(self):
+        for value, expected in ((0,"0s"),(132,"2m 12s"),(12545,"3h 29m 5s"),(196920,"2d 6h 42m")):
+            self.assertEqual(_duration(value), expected)
+        self.assertEqual(_restart("2026-12-03T16:09:45.167Z"), "December 3, 2026 - 11:09 a.m.")
+        self.assertEqual(_restart("2026-07-03T16:09:45Z"), "July 3, 2026 - 12:09 p.m.")
+        self.assertEqual(_restart("2026-03-08T06:59:05Z"), "March 8, 2026 - 1:59 a.m.")
+        self.assertEqual(_restart("2026-03-08T07:00:05Z"), "March 8, 2026 - 3:00 a.m.")
+
+    def test_production_style_partial_keeps_qualified_values(self):
+        data = Snapshot({"version":"0.8.0-pre.8","process":"running","readiness":"yellow"})
+        view = flat(render_dashboard(None, 132, data))
+        self.assertEqual((view["Hytale version"],view["Server process"],view["Gameplay readiness"]),
+                         ("0.8.0-pre.8","Running 🟢","Yellow Light 🟡"))
+        self.assertEqual((view["Game listener"],view["Players online"],view["AURA uptime"]),
+                         ("Unknown ⚪","Unknown ⚪","2m 12s"))
+        for values, expected in (({"players_online":2},"2 / Unknown ⚪"),({"capacity":80},"Unknown ⚪ / 80")):
+            self.assertEqual(flat(render_dashboard(None,132,Snapshot(values)))["Players online"],expected)
 
     def test_occupancy_uses_capacity_and_percent_bands(self):
         for count, cap, label, percent in (
-            (34, 50, "Green", "68.0%"), (35, 50, "Yellow", "70.0%"),
-            (89, 100, "Yellow", "89.0%"), (89_999, 100_000, "Yellow", "89.9%"),
-            (90, 100, "Red", "90.0%"),
-            (300, 300, "Red", "100.0%"), (325, 300, "Unknown", ""),
+            (34, 50, "🟩", "68.0%"), (35, 50, "🟨", "70.0%"),
+            (89, 100, "🟨", "89.0%"), (89_999, 100_000, "🟨", "89.9%"),
+            (90, 100, "🟥", "90.0%"),
+            (300, 300, "🟥", "100.0%"), (325, 300, "Unknown ⚪", ""),
         ):
             view = flat(render_dashboard(None, 1, Snapshot({"players_online": count, "capacity": cap})))
-            self.assertIn(label, view["Dynamic occupancy bar"])
-            self.assertIn(percent, view["Dynamic occupancy bar"])
+            self.assertIn(label, view["Players online"])
+            self.assertIn(percent, view["Players online"])
 
     def test_large_population_and_user_content_limits(self):
         names = (("@everyone <@111> **name** https://fixture.invalid " + "🌟" * 95),) * 120
@@ -133,7 +174,7 @@ class SnapshotTests(unittest.TestCase):
         self.assertNotIn("**name**", encoded)
         self.assertNotIn("https://fixture.invalid", encoded)
         self.assertLess(sum(len(e) for e in view), 6000)
-        for field in view[2].fields[-2:]:
+        for field in view[0].fields[-2:]:
             self.assertLessEqual(len(field.value.encode("utf-16-le")) // 2, 1024)
             self.assertRegex(field.value, r"^120\n")
             listed = sum(line.startswith("• ") for line in field.value.splitlines())
@@ -210,7 +251,7 @@ class RuntimeIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(v2.requests[0].version, 2)
         self.assertNotEqual(v1.requests[0].request_id, v2.requests[0].request_id)
         self.assertEqual(v2.requests[0].body()["operation"], "runtime.snapshot")
-        self.assertNotEqual(view["AURA uptime"], "Unknown")
+        self.assertNotEqual(view["AURA uptime"], "Unknown ⚪")
 
     async def test_ping_never_requests_snapshot(self):
         client, v1, v2 = self.make()
@@ -230,8 +271,8 @@ class RuntimeIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 await invoke(cog, "status", itx)
                 view = flat(itx.followup.send.call_args.kwargs["embeds"])
                 self.assertIn("Simulated", view["Secure Connection"])
-                self.assertEqual(view["Hytale version"], "Unknown")
-                self.assertEqual(view["Gameplay readiness"], "UNKNOWN")
+                self.assertEqual(view["Hytale version"], "Unknown ⚪")
+                self.assertEqual(view["Gameplay readiness"], "Unknown ⚪")
                 self.assertNotIn("private fixture", str(view))
 
     async def test_v1_failure_does_not_discard_qualified_snapshot(self):
@@ -240,10 +281,10 @@ class RuntimeIntegrationTests(unittest.IsolatedAsyncioTestCase):
         itx = interaction()
         await invoke(cog, "status", itx)
         view = flat(itx.followup.send.call_args.kwargs["embeds"])
-        self.assertEqual(view["HTLL Receiver"], "Unknown")
+        self.assertEqual(view["HTLL Receiver"], "Unknown ⚪")
         self.assertIn("runtime snapshot", view["Secure Connection"])
-        self.assertIn("GREENLIGHT", view["Gameplay readiness"])
-        self.assertEqual(view["Total players online"], "2")
+        self.assertIn("Green Light", view["Gameplay readiness"])
+        self.assertEqual(view["Players online"].splitlines()[0], "2 / 80")
         self.assertNotIn("authentication", str(view).lower())
 
     async def test_v1_extra_fields_still_invalid_and_no_fallback_to_new_route(self):
@@ -300,7 +341,7 @@ class RuntimeIntegrationTests(unittest.IsolatedAsyncioTestCase):
         client, _, _ = self.make()
         bot = SimpleNamespace(htll_started_monotonic=80.0)
         cog = Hytale(bot, Config.from_env(ENABLED), client=client)
-        for t, result in ((100.0, "0:00:20"), (110.0, "0:00:30")):
+        for t, result in ((100.0, "20s"), (110.0, "30s")):
             itx = interaction()
             with patch("cogs.hytale.time.monotonic", return_value=t):
                 await invoke(cog, "status", itx)

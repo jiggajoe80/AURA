@@ -1,5 +1,6 @@
 """Render the fixed HTLL dashboard using validated and independent observations."""
-from datetime import timedelta
+from datetime import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import re
 import unicodedata
 
@@ -13,9 +14,9 @@ GREEN = "🟩"
 YELLOW = "🟨"
 RED = "🟥"
 READINESS = {
-    "greenlight": "🟢 GREENLIGHT",
-    "yellow": "🟡 YELLOW LIGHT",
-    "red": "🔴 RED LIGHT",
+    "greenlight": "Green Light 🟢",
+    "yellow": "Yellow Light 🟡",
+    "red": "Red Light 🔴",
 }
 NAMES_LIMIT = 1024
 
@@ -55,21 +56,46 @@ def _roster(names):
 
 
 def _duration(seconds):
-    return str(timedelta(seconds=int(seconds))) if seconds is not None else UNKNOWN
-
-
-def _occupancy(total, capacity):
-    if total is None or capacity is None or total > capacity:
+    if seconds is None:
         return UNKNOWN
+    remaining = int(seconds)
+    parts = []
+    for suffix, unit in (("d", 86400), ("h", 3600), ("m", 60), ("s", 1)):
+        value, remaining = divmod(remaining, unit)
+        if value:
+            parts.append(f"{value}{suffix}")
+    return " ".join(parts) or "0s"
+
+
+def _restart(stamp):
+    if stamp is None:
+        return UNKNOWN
+    try:
+        local = datetime.fromisoformat(stamp).astimezone(ZoneInfo("America/New_York"))
+    except (ValueError, ZoneInfoNotFoundError):
+        return UNKNOWN
+    period = "a.m." if local.hour < 12 else "p.m."
+    return f"{local:%B} {local.day}, {local.year} - {local.hour % 12 or 12}:{local.minute:02} {period}"
+
+
+def _indicator(value, dot=None):
+    if value == UNKNOWN:
+        return "Unknown ⚪"
+    return f"{value} {dot}" if dot else str(value)
+
+
+def _players(total, capacity):
+    ratio = f"{_indicator(total if total is not None else UNKNOWN)} / {_indicator(capacity if capacity is not None else UNKNOWN)}"
+    if total is None and capacity is None:
+        return _indicator(UNKNOWN)
+    if total is None or capacity is None:
+        return ratio
+    if total > capacity:
+        return f"{ratio}\nUnknown ⚪"
     tenths = 1000 * total // capacity
-    if tenths < 700:
-        color, label = GREEN, "Green"
-    elif tenths < 900:
-        color, label = YELLOW, "Yellow"
-    else:
-        color, label = RED, "Red"
+    color = GREEN if tenths < 700 else YELLOW if tenths < 900 else RED
     filled = min(10, (10 * total + capacity - 1) // capacity)
-    return f"{color * filled}{'⬜' * (10 - filled)}\n{total} / {capacity} · {tenths / 10:.1f}% · {label}"
+    return f"{ratio}\n{color * filled}{'⬜' * (10 - filled)} · {tenths / 10:.1f}%"
 
 
 def connectivity(result: Result | None):
@@ -88,44 +114,42 @@ def connectivity(result: Result | None):
     return receiver, relation, elapsed
 
 
-def _section(title, fields):
-    embed = discord.Embed(title=title, colour=0x276749)
-    for name, value in fields:
-        embed.add_field(name=name, value=str(value), inline=False)
-    return embed
+def _rows(rows):
+    lines = [f"{name:<20}  {value}" for name, value in rows]
+    return "```\n" + "\n".join(lines) + "\n```"
 
 
-def render_dashboard(bridge, elapsed_uptime, snapshot, *, runtime=None, simulated=False):
+def render_dashboard(bridge, elapsed_uptime, snapshot, *, version, runtime=None, simulated=False):
     receiver, connection, latency = connectivity(bridge)
     if connection == UNKNOWN and runtime is not None and runtime.outcome is Outcome.SUCCESS:
         _, connection, latency = connectivity(runtime)
         connection += " · runtime snapshot"
     fields = snapshot.fields if snapshot is not None else {}
     pop = snapshot.population if snapshot is not None else None
-    total, capacity = fields.get("players_online"), fields.get("capacity")
-    embeds = [
-        _section("♣ The Left Lair | System Status", [
-            ("A.U.R.A.", "Online · handled this interaction"),
-            ("HTLL Receiver", receiver), ("Secure Connection", connection),
-            ("Bridge response time", latency), ("AURA uptime", _duration(elapsed_uptime)),
-        ]),
-        _section("Hytale Runtime", [
-            ("Hytale version", fields.get("version", UNKNOWN)),
-            ("Server process", str(fields.get("process", UNKNOWN)).capitalize()),
-            ("Game listener", str(fields.get("listener", UNKNOWN)).capitalize()),
-            ("Server uptime", _duration(fields.get("uptime_seconds"))),
-            ("Last restart", fields.get("last_restart", UNKNOWN)),
-            ("Server performance", str(fields.get("performance", UNKNOWN)).capitalize()),
-            ("Gameplay readiness", READINESS.get(fields.get("readiness"), "UNKNOWN")),
-        ]),
-        _section("Community Activity", [
-            ("Total players online", total if total is not None else UNKNOWN),
-            ("Actual configured maximum player capacity", capacity if capacity is not None else UNKNOWN),
-            ("Dynamic occupancy bar", _occupancy(total, capacity)),
-            ("Currently Adventuring", _roster(pop.survival) if pop is not None else UNKNOWN),
-            ("Currently Playing Mini-games", _roster(pop.lobby) if pop is not None else UNKNOWN),
-        ]),
-    ]
+    process, listener, performance = (fields.get(k, UNKNOWN).capitalize()
+                                      for k in ("process", "listener", "performance"))
+    embed = discord.Embed(title="HTLL System Status 🍀", colour=0x276749)
     if simulated:
-        embeds[0].description = "Simulated fixture. Hytale telemetry is not production evidence."
-    return embeds
+        embed.description = "Simulated fixture. Hytale telemetry is not production evidence."
+    embed.add_field(name="System Status", value=_rows([
+        ("A.U.R.A.", "Online 🟢"),
+        ("AURA uptime", _indicator(_duration(elapsed_uptime))),
+        ("HTLL Receiver", _indicator(receiver, {"Ready": "🟢", "Degraded": "🟡"}.get(receiver))),
+        ("Secure Connection", _indicator(connection, "🟢" if connection.startswith("Verified") else None)),
+        ("Bridge response time", _indicator(latency)),
+    ]), inline=False)
+    embed.add_field(name="Hytale Runtime", value=_rows([
+        ("Hytale version", _indicator(fields.get("version", UNKNOWN))),
+        ("Server process", _indicator(process, {"Running": "🟢", "Starting": "🟡", "Stopped": "🔴"}.get(process))),
+        ("Game listener", _indicator(listener, {"Accepting": "🟢", "Unavailable": "🔴"}.get(listener))),
+        ("Server uptime", _indicator(_duration(fields.get("uptime_seconds")))),
+        ("Last restart", _indicator(_restart(fields.get("last_restart")))),
+        ("Server performance", _indicator(performance, {"Healthy": "🟢", "Degraded": "🟡", "Poor": "🔴"}.get(performance))),
+        ("Gameplay readiness", READINESS.get(fields.get("readiness"), _indicator(UNKNOWN))),
+    ]), inline=False)
+    embed.add_field(name="Community Activity", value="**Players online**\n" +
+                    _players(fields.get("players_online"), fields.get("capacity")), inline=False)
+    embed.add_field(name="⚔️ Currently Adventuring", value=_roster(pop.survival) if pop else _indicator(UNKNOWN), inline=False)
+    embed.add_field(name="🎮 Currently Playing Mini-games", value=_roster(pop.lobby) if pop else _indicator(UNKNOWN), inline=False)
+    embed.set_footer(text=f"A.U.R.A. × HTLL | v{version}")
+    return [embed]

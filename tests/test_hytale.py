@@ -61,13 +61,13 @@ class OwnerAndDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(call.kwargs["ephemeral"])
             self.assertEqual(call.kwargs["allowed_mentions"].to_dict(), {"parse": []})
             if name == "ping":
-                self.assertIn("HTLL v0.2.0", call.args[0])
+                self.assertIn("HTLL v0.2.1", call.args[0])
                 self.assertIn("Simulated", call.args[0])
             else:
                 embeds = call.kwargs["embeds"]
-                self.assertEqual(len(embeds), 3)
-                self.assertIn("Simulated", embeds[0].fields[1].value)
-                self.assertEqual(embeds[1].fields[-1].value, "UNKNOWN")
+                self.assertEqual(len(embeds), 1)
+                self.assertIn("Simulated", embeds[0].fields[0].value)
+                self.assertIn("Gameplay readiness    Unknown ⚪", embeds[0].fields[1].value)
             request = sim.requests[-1]
             self.assertEqual(request.operation, op)
             self.assertEqual(UUID(request.request_id).version, 4)
@@ -99,7 +99,7 @@ class OwnerAndDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         owner = interaction()
         await invoke(cog, "status", owner)
         self.assertFalse(owner.followup.send.call_args.kwargs["ephemeral"])
-        self.assertEqual(owner.followup.send.call_args.kwargs["embeds"][0].fields[2].value, "Unknown")
+        self.assertIn("Secure Connection     Unknown ⚪", owner.followup.send.call_args.kwargs["embeds"][0].fields[0].value)
 
     async def test_disabled_and_missing_transport_remain_public_and_make_no_request(self):
         sim = Simulator()
@@ -120,7 +120,7 @@ class OwnerAndDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
                 if command == "ping":
                     self.assertIn("Secure connection: Unknown", call.args[0])
                 else:
-                    self.assertEqual(call.kwargs["embeds"][0].fields[2].value, "Unknown")
+                    self.assertIn("Secure Connection     Unknown ⚪", call.kwargs["embeds"][0].fields[0].value)
         self.assertEqual(sim.requests, [])
 
     async def test_failure_diagnostics_and_secret_redaction(self):
@@ -131,7 +131,7 @@ class OwnerAndDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
             await invoke(cog, "status", itx)
             call = itx.followup.send.call_args
             body = str([e.to_dict() for e in call.kwargs["embeds"]])
-            self.assertEqual(call.kwargs["embeds"][0].fields[2].value, "Unknown")
+            self.assertIn("Secure Connection     Unknown ⚪", call.kwargs["embeds"][0].fields[0].value)
             for forbidden in (SECRET, "synthetic-private-token-value", "authentication rejected", "request_id"):
                 self.assertNotIn(forbidden, body)
             self.assertFalse(call.kwargs["ephemeral"])
