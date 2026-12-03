@@ -61,8 +61,8 @@ class OwnerAndDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(call.kwargs["ephemeral"])
             self.assertEqual(call.kwargs["allowed_mentions"].to_dict(), {"parse": []})
             if name == "ping":
-                self.assertIn("HTLL v0.2.1", call.args[0])
-                self.assertIn("Simulated", call.args[0])
+                self.assertEqual(call.kwargs["embed"].footer.text, "A.U.R.A. × HTLL | v0.2.2")
+                self.assertIn("Simulated", call.kwargs["embed"].description)
             else:
                 embeds = call.kwargs["embeds"]
                 self.assertEqual(len(embeds), 1)
@@ -118,7 +118,7 @@ class OwnerAndDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
                 call = itx.followup.send.call_args
                 self.assertFalse(call.kwargs["ephemeral"])
                 if command == "ping":
-                    self.assertIn("Secure connection: Unknown", call.args[0])
+                    self.assertIn("Secure Connection     Unknown ⚪", call.kwargs["embed"].description)
                 else:
                     self.assertIn("Secure Connection     Unknown ⚪", call.kwargs["embeds"][0].fields[0].value)
         self.assertEqual(sim.requests, [])
@@ -144,8 +144,8 @@ class OwnerAndDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs("cogs.hytale", "WARNING") as log:
             await invoke(cog, "ping", itx)
         self.assertNotIn(SECRET, " ".join(log.output))
-        self.assertNotIn(SECRET, itx.followup.send.call_args.args[0])
-        self.assertIn("Unknown", itx.followup.send.call_args.args[0])
+        self.assertNotIn(SECRET, itx.followup.send.call_args.kwargs["embed"].description)
+        self.assertIn("Unknown", itx.followup.send.call_args.kwargs["embed"].description)
 
     def test_rejects_unsafe_configuration(self):
         for url in (

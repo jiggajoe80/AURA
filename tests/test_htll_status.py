@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import hytale_bridge as hb
 from cogs.hytale import Config, Hytale
-from htll_dashboard import render_dashboard as render_production_dashboard, _duration, _restart
+from htll_dashboard import render_dashboard as render_production_dashboard, render_ping, _duration, _restart
 from htll_snapshot import decode_snapshot, Population, Snapshot
 from test_hytale import ENABLED, invoke, interaction
 
@@ -29,7 +29,7 @@ def sample():
 
 
 def render_dashboard(*args, **kwargs):
-    return render_production_dashboard(*args, version="0.2.1", **kwargs)
+    return render_production_dashboard(*args, version="0.2.2", **kwargs)
 
 
 def flat(embeds):
@@ -122,7 +122,7 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(len(embeds), 1)
         embed = embeds[0]
         self.assertEqual(embed.title, "HTLL System Status 🍀")
-        self.assertEqual(embed.footer.text, "A.U.R.A. × HTLL | v0.2.1")
+        self.assertEqual(embed.footer.text, "A.U.R.A. × HTLL | v0.2.2")
         self.assertEqual([f.name for f in embed.fields], [
             "System Status", "Hytale Runtime", "Community Activity",
             "⚔️ Currently Adventuring", "🎮 Currently Playing Mini-games",
@@ -139,10 +139,31 @@ class SnapshotTests(unittest.TestCase):
     def test_human_time_and_eastern_daylight_saving(self):
         for value, expected in ((0,"0s"),(132,"2m 12s"),(12545,"3h 29m 5s"),(196920,"2d 6h 42m")):
             self.assertEqual(_duration(value), expected)
-        self.assertEqual(_restart("2026-12-03T16:09:45.167Z"), "December 3, 2026 - 11:09 a.m.")
-        self.assertEqual(_restart("2026-07-03T16:09:45Z"), "July 3, 2026 - 12:09 p.m.")
-        self.assertEqual(_restart("2026-03-08T06:59:05Z"), "March 8, 2026 - 1:59 a.m.")
-        self.assertEqual(_restart("2026-03-08T07:00:05Z"), "March 8, 2026 - 3:00 a.m.")
+        self.assertEqual(_restart("2026-12-03T16:09:45.167Z"), "12/03/26 - 11:09 a.m.")
+        self.assertEqual(_restart("2026-07-03T16:09:45Z"), "07/03/26 - 12:09 p.m.")
+        self.assertEqual(_restart("2026-03-08T06:59:05Z"), "03/08/26 - 1:59 a.m.")
+        self.assertEqual(_restart("2026-03-08T07:00:05Z"), "03/08/26 - 3:00 a.m.")
+
+    def test_ping_embed_status_and_measured_latency(self):
+        for outcome, detail, value, expected in (
+            (hb.Outcome.SUCCESS, hb.Detail.RECEIVER_REPORTED, "ready", "Ready 🟢"),
+            (hb.Outcome.SUCCESS, hb.Detail.RECEIVER_REPORTED, "degraded", "Degraded 🟡"),
+            (hb.Outcome.FAILURE, hb.Detail.RECEIVER_REPORTED, None, "Reported failure 🔴"),
+            (hb.Outcome.FAILURE, hb.Detail.AUTHENTICATION_REJECTED, None, "Unknown ⚪"),
+        ):
+            result = hb.Result("fixture", hb.Operation.PING, hb.Origin.HTTPS, outcome, detail, value, 0.477)
+            embed = render_ping(result, version="0.2.2")
+            self.assertEqual((embed.title, embed.footer.text), ("HTLL Connection 🍀", "A.U.R.A. × HTLL | v0.2.2"))
+            rows = embed.description.splitlines()[1:-1]
+            self.assertEqual([r[:22].strip() for r in rows],
+                             ["HTLL Receiver", "Secure Connection", "Bridge response time"])
+            self.assertEqual(rows[0][22:], expected)
+            if outcome is hb.Outcome.SUCCESS:
+                self.assertEqual([r[22:] for r in rows[1:]], ["Verified 🟢", "477 ms"])
+            else:
+                self.assertEqual([r[22:] for r in rows[1:]], ["Unknown ⚪", "Unknown ⚪"])
+            self.assertNotIn("authentication", embed.description.lower())
+        self.assertEqual(render_ping(None, version="0.2.2").description.count("Unknown ⚪"), 3)
 
     def test_production_style_partial_keeps_qualified_values(self):
         data = Snapshot({"version":"0.8.0-pre.8","process":"running","readiness":"yellow"})
@@ -260,7 +281,7 @@ class RuntimeIntegrationTests(unittest.IsolatedAsyncioTestCase):
         await invoke(cog, "ping", itx)
         self.assertEqual([v.operation for v in v1.requests], [hb.Operation.PING])
         self.assertEqual(v2.requests, [])
-        self.assertIn("Bridge response time:", itx.followup.send.call_args.args[0])
+        self.assertIn("Bridge response time", itx.followup.send.call_args.kwargs["embed"].description)
 
     async def test_snapshot_failures_keep_v1_connectivity_and_preserve_privacy(self):
         for fault in ("timeout", "connection", "auth", "mismatch", "wrong-version", "bad-json", "oversize"):

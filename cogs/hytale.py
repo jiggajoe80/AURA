@@ -15,11 +15,11 @@ from discord import app_commands
 from discord.ext import commands
 
 from htll_publication import COMMANDS, publish
-from hytale_bridge import BridgeClient, HttpsTransport, Operation, Origin, Outcome, Target
-from htll_dashboard import connectivity, render_dashboard
+from hytale_bridge import BridgeClient, HttpsTransport, Operation, Origin, Target
+from htll_dashboard import render_dashboard, render_ping
 
 
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 OWNER_ID = 269630700058050562
 TLL_GUILD_ID = 1270856120377802793
 GUILD_SYNC_TIMEOUT_SECONDS = 15.0
@@ -103,13 +103,8 @@ class Hytale(commands.Cog):
         mentions = discord.AllowedMentions.none()
         if operation is Operation.PING:
             result = await self._safe_query(operation)
-            receiver, connection, latency = connectivity(result)
-            if result is None or result.outcome is not Outcome.SUCCESS:
-                text = f"HTLL v{VERSION} ping · Secure connection: Unknown"
-            else:
-                text = (f"HTLL v{VERSION} ping · Receiver: {receiver} · Secure connection: {connection}"
-                        f" · Bridge response time: {latency}")
-            await interaction.followup.send(text, ephemeral=False, allowed_mentions=mentions)
+            await interaction.followup.send(embed=render_ping(result, version=VERSION),
+                                            ephemeral=False, allowed_mentions=mentions)
             return
 
         if self._config.snapshot_target is not None:

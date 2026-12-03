@@ -6,7 +6,7 @@ import unicodedata
 
 import discord
 
-from hytale_bridge import Origin, Outcome, Result
+from hytale_bridge import Detail, Origin, Outcome, Result
 
 
 UNKNOWN = "Unknown"
@@ -75,7 +75,7 @@ def _restart(stamp):
     except (ValueError, ZoneInfoNotFoundError):
         return UNKNOWN
     period = "a.m." if local.hour < 12 else "p.m."
-    return f"{local:%B} {local.day}, {local.year} - {local.hour % 12 or 12}:{local.minute:02} {period}"
+    return f"{local:%m/%d/%y} - {local.hour % 12 or 12}:{local.minute:02} {period}"
 
 
 def _indicator(value, dot=None):
@@ -117,6 +117,22 @@ def connectivity(result: Result | None):
 def _rows(rows):
     lines = [f"{name:<20}  {value}" for name, value in rows]
     return "```\n" + "\n".join(lines) + "\n```"
+
+
+def render_ping(result, *, version):
+    receiver, connection, latency = connectivity(result)
+    if (result is not None and result.origin is Origin.HTTPS
+            and result.outcome is Outcome.FAILURE and result.detail is Detail.RECEIVER_REPORTED):
+        receiver = "Reported failure"
+    color = {"Ready": "🟢", "Degraded": "🟡", "Reported failure": "🔴"}.get(receiver)
+    embed = discord.Embed(title="HTLL Connection 🍀", colour=0x276749)
+    embed.description = _rows([
+        ("HTLL Receiver", _indicator(receiver, color)),
+        ("Secure Connection", _indicator(connection, "🟢" if connection == "Verified" else None)),
+        ("Bridge response time", _indicator(latency)),
+    ])
+    embed.set_footer(text=f"A.U.R.A. × HTLL | v{version}")
+    return embed
 
 
 def render_dashboard(bridge, elapsed_uptime, snapshot, *, version, runtime=None, simulated=False):
