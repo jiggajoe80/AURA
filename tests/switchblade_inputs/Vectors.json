@@ -1,0 +1,348 @@
+{
+  "contract": "SWITCHBLADE-ICD/1",
+  "synthetic": true,
+  "legacy": [
+    {
+      "protocol_version": 1,
+      "request_id": "f5b6f08b-3bef-4c91-b996-31e02a75a91d",
+      "operation": "bridge.ping",
+      "inputs": {}
+    },
+    {
+      "protocol_version": 1,
+      "request_id": "f5b6f08b-3bef-4c91-b996-31e02a75a91d",
+      "operation": "bridge.ping",
+      "outcome": "success",
+      "result": {
+        "receiver": "ready"
+      }
+    }
+  ],
+  "resolve": {
+    "protocol_version": 3,
+    "request_id": "a75928c0-12b0-4ff7-9dfd-9d89c436ac1c",
+    "operation": "player.resolve",
+    "issued_at": "2026-12-23T17:00:00Z",
+    "expires_at": "2026-12-23T17:00:30Z",
+    "inputs": {
+      "username": "Example"
+    },
+    "actor": {
+      "guild_id": "111111111111111111",
+      "user_id": "222222222222222222",
+      "interaction_id": "333333333333333333"
+    }
+  },
+  "response": {
+    "protocol_version": 3,
+    "request_id": "a75928c0-12b0-4ff7-9dfd-9d89c436ac1c",
+    "operation": "player.resolve",
+    "outcome": "verified",
+    "observed_at": "2026-12-23T17:00:01Z",
+    "result": {
+      "username": "Example",
+      "uuid": "12345678-1234-4234-8234-123456789abc",
+      "authority": "native_profile",
+      "connection": "offline"
+    },
+    "error": null
+  },
+  "capability_result": {
+    "receiver_revision": "candidate-1",
+    "native_revision": "candidate-1",
+    "game_generation": "g_7KmP2",
+    "protocols": [
+      1,
+      2,
+      3
+    ],
+    "features": [
+      {
+        "name": "runtime.extended",
+        "version": 1,
+        "state": "available"
+      },
+      {
+        "name": "smp.admit",
+        "version": 1,
+        "state": "disabled"
+      },
+      {
+        "name": "chat.game_to_discord",
+        "version": 1,
+        "state": "unqualified"
+      }
+    ]
+  },
+  "snapshot_result": {
+    "generation": "g_7KmP2",
+    "observed_at": "2026-12-23T17:00:00Z",
+    "population": {
+      "connected": 3,
+      "capacity": 25,
+      "complete": true
+    },
+    "worlds": [
+      {
+        "id": "default",
+        "state": "loaded",
+        "count": 2
+      },
+      {
+        "id": "lobby",
+        "state": "loaded",
+        "count": 0
+      },
+      {
+        "id": "default.arena",
+        "state": "loaded",
+        "count": 1
+      }
+    ],
+    "roster": [
+      {
+        "session": "s_A1",
+        "display": "ExampleOne",
+        "world": "default",
+        "transition": false,
+        "last_known": null
+      },
+      {
+        "session": "s_B2",
+        "display": "ExampleTwo",
+        "world": "default",
+        "transition": false,
+        "last_known": null
+      },
+      {
+        "session": "s_C3",
+        "display": "ExampleThree",
+        "world": "default.arena",
+        "transition": false,
+        "last_known": null
+      }
+    ]
+  },
+  "admit": {
+    "protocol_version": 3,
+    "request_id": "f34a09e2-21c5-4395-ab7c-ad416578308d",
+    "operation_id": "d81f95d3-98ba-43aa-829c-121cea80e61c",
+    "operation": "smp.admit",
+    "issued_at": "2026-12-23T17:00:00Z",
+    "expires_at": "2026-12-23T17:00:30Z",
+    "actor": {
+      "guild_id": "111111111111111111",
+      "user_id": "222222222222222222",
+      "interaction_id": "333333333333333333"
+    },
+    "inputs": {
+      "target_uuid": "12345678-1234-4234-8234-123456789abc",
+      "current_name": "Example",
+      "precondition": "p_4Nf8Q",
+      "generation": "g_7KmP2"
+    }
+  },
+  "chat_inputs": {
+    "message_id": "444444444444444444",
+    "origin": "discord",
+    "channel_id": "555555555555555555",
+    "sender_id": "666666666666666666",
+    "display_name": "Example",
+    "text": "Anyone heading to the arena?",
+    "audience": "tll_public"
+  },
+  "event": {
+    "event_version": 1,
+    "event_id": "8e8694ed-bc30-40ca-8920-d6cc5c176b40",
+    "sequence": 1482,
+    "epoch": "e_4Pq1",
+    "game_generation": "g_7KmP2",
+    "type": "player.arrived",
+    "occurred_at": "2026-12-23T17:03:01Z",
+    "expires_at": "2026-12-23T17:08:01Z",
+    "origin": "hytale",
+    "audience": "tll_activity",
+    "payload": {
+      "display_name": "Example",
+      "session": "s_X7",
+      "world": "lobby"
+    }
+  },
+  "ack": {
+    "epoch": "e_4Pq1",
+    "sequence": 1482,
+    "event_id": "8e8694ed-bc30-40ca-8920-d6cc5c176b40",
+    "disposition": "delivered",
+    "destination": "activity"
+  },
+  "native": [
+    {
+      "native_version": 1,
+      "kind": "request",
+      "request_id": "a75928c0-12b0-4ff7-9dfd-9d89c436ac1c",
+      "operation": "session.snapshot",
+      "generation": "g_7KmP2",
+      "inputs": {}
+    },
+    {
+      "native_version": 1,
+      "kind": "response",
+      "request_id": "a75928c0-12b0-4ff7-9dfd-9d89c436ac1c",
+      "operation": "session.snapshot",
+      "generation": "g_7KmP2",
+      "outcome": "verified",
+      "result": {
+        "connected": 0,
+        "sessions": []
+      },
+      "error": null
+    }
+  ],
+  "initial": {
+    "schema_version": 1,
+    "revision": 1,
+    "visibility": "public",
+    "features": {
+      "public_intelligence": false,
+      "extended_status": false,
+      "administration": false,
+      "announcements": false,
+      "discord_to_hytale": false,
+      "hytale_to_discord": false,
+      "activity_reporting": false,
+      "chat_enabled": false
+    },
+    "destinations": {
+      "chat_channels": [],
+      "activity": []
+    },
+    "worlds": [
+      {
+        "id": "default",
+        "label": "Currently Adventuring",
+        "public": true,
+        "order": 10
+      },
+      {
+        "id": "lobby",
+        "label": "Currently Playing Mini-games",
+        "public": true,
+        "order": 20
+      },
+      {
+        "id": "default.arena",
+        "label": "Currently Battling",
+        "public": true,
+        "order": 30
+      }
+    ],
+    "reporting": {
+      "categories": [],
+      "population_thresholds": []
+    }
+  },
+  "enabled": {
+    "schema_version": 1,
+    "revision": 2,
+    "visibility": "private",
+    "features": {
+      "public_intelligence": false,
+      "extended_status": false,
+      "administration": false,
+      "announcements": false,
+      "discord_to_hytale": true,
+      "hytale_to_discord": true,
+      "activity_reporting": false,
+      "chat_enabled": true
+    },
+    "destinations": {
+      "chat_channels": [
+        "555555555555555555",
+        "555555555555555556"
+      ],
+      "activity": []
+    },
+    "worlds": [
+      {
+        "id": "default",
+        "label": "Currently Adventuring",
+        "public": true,
+        "order": 10
+      },
+      {
+        "id": "lobby",
+        "label": "Currently Playing Mini-games",
+        "public": true,
+        "order": 20
+      },
+      {
+        "id": "default.arena",
+        "label": "Currently Battling",
+        "public": true,
+        "order": 30
+      }
+    ],
+    "reporting": {
+      "categories": [],
+      "population_thresholds": []
+    }
+  },
+  "cases": [
+    [
+      "new client, v2 only",
+      "retain diagnostics, no Arena projection"
+    ],
+    [
+      "missing actor on resolve",
+      "ACTOR_NOT_ALLOWED"
+    ],
+    [
+      "v3 unknown field",
+      "INVALID_INPUT"
+    ],
+    [
+      "duplicate admit after lost reply",
+      "status only"
+    ],
+    [
+      "same id different target",
+      "OPERATION_CONFLICT"
+    ],
+    [
+      "generation changed before dispatch",
+      "GENERATION_CHANGED"
+    ],
+    [
+      "timeout after dispatch",
+      "DISPATCH_UNCERTAIN"
+    ],
+    [
+      "remove second route before send",
+      "first only"
+    ],
+    [
+      "discord origin on first",
+      "game once, no second channel echo"
+    ],
+    [
+      "chat age 31s",
+      "expired"
+    ],
+    [
+      "epoch changed",
+      "EVENT_GAP"
+    ],
+    [
+      "native length 262145",
+      "reject frame"
+    ],
+    [
+      "population age 21s",
+      "Unknown"
+    ],
+    [
+      "private config lost",
+      "no public fallback"
+    ]
+  ]
+}

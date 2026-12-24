@@ -1,0 +1,2530 @@
+{
+  "revision": "G2.2",
+  "fixture_format": 1,
+  "synthetic": true,
+  "interpretation": "Evaluate each synthetic boundary independently unless the context binds prior evidence. Positive native shapes validate envelopes only, never execute effects. G2.2 supersedes the older informational threshold.",
+  "cases": [
+    {
+      "id": "01-z",
+      "boundary": "bridge.request",
+      "context": {
+        "now": "2026-12-24T15:00:05Z"
+      },
+      "input": {
+        "protocol_version": 3,
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "player.inspect",
+        "issued_at": "2026-12-24T15:00:00Z",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "actor": {
+          "guild_id": "111111111111111111",
+          "user_id": "222222222222222222",
+          "interaction_id": "333333333333333333"
+        },
+        "inputs": {
+          "target_uuid": "12345678-1234-4234-8234-123456789abc"
+        }
+      },
+      "expect": {
+        "envelope": "accept",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "01-fraction",
+      "boundary": "bridge.request",
+      "context": {
+        "now": "2026-12-24T15:00:05Z"
+      },
+      "input": {
+        "protocol_version": 3,
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "player.inspect",
+        "issued_at": "2026-12-24T15:00:00.125Z",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "actor": {
+          "guild_id": "111111111111111111",
+          "user_id": "222222222222222222",
+          "interaction_id": "333333333333333333"
+        },
+        "inputs": {
+          "target_uuid": "12345678-1234-4234-8234-123456789abc"
+        }
+      },
+      "expect": {
+        "envelope": "accept",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "01-offset",
+      "boundary": "bridge.request",
+      "context": {
+        "now": "2026-12-24T15:00:05Z"
+      },
+      "input": {
+        "protocol_version": 3,
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "player.inspect",
+        "issued_at": "2026-12-24T15:00:00+00:00",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "actor": {
+          "guild_id": "111111111111111111",
+          "user_id": "222222222222222222",
+          "interaction_id": "333333333333333333"
+        },
+        "inputs": {
+          "target_uuid": "12345678-1234-4234-8234-123456789abc"
+        }
+      },
+      "expect": {
+        "envelope": "reject",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "01-naive",
+      "boundary": "bridge.request",
+      "context": {
+        "now": "2026-12-24T15:00:05Z"
+      },
+      "input": {
+        "protocol_version": 3,
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "player.inspect",
+        "issued_at": "2026-12-24T15:00:00",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "actor": {
+          "guild_id": "111111111111111111",
+          "user_id": "222222222222222222",
+          "interaction_id": "333333333333333333"
+        },
+        "inputs": {
+          "target_uuid": "12345678-1234-4234-8234-123456789abc"
+        }
+      },
+      "expect": {
+        "envelope": "reject",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "01-bad-calendar",
+      "boundary": "bridge.request",
+      "context": {
+        "now": "2026-12-24T15:00:05Z"
+      },
+      "input": {
+        "protocol_version": 3,
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "player.inspect",
+        "issued_at": "2026-02-30T15:00:00Z",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "actor": {
+          "guild_id": "111111111111111111",
+          "user_id": "222222222222222222",
+          "interaction_id": "333333333333333333"
+        },
+        "inputs": {
+          "target_uuid": "12345678-1234-4234-8234-123456789abc"
+        }
+      },
+      "expect": {
+        "envelope": "reject",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "01-normalize",
+      "boundary": "producer.timestamp",
+      "context": {},
+      "input": "2026-12-24T10:00:00-05:00",
+      "expect": {
+        "output": "2026-12-24T15:00:00Z"
+      }
+    },
+    {
+      "id": "01-expired",
+      "boundary": "bridge.request",
+      "context": {
+        "now": "2026-12-24T15:00:30Z"
+      },
+      "input": {
+        "protocol_version": 3,
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "player.inspect",
+        "issued_at": "2026-12-24T15:00:00Z",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "actor": {
+          "guild_id": "111111111111111111",
+          "user_id": "222222222222222222",
+          "interaction_id": "333333333333333333"
+        },
+        "inputs": {
+          "target_uuid": "12345678-1234-4234-8234-123456789abc"
+        }
+      },
+      "expect": {
+        "envelope": "reject",
+        "dispatch": false
+      }
+    },
+    {
+      "id": "02-echo",
+      "boundary": "bridge.response",
+      "context": {
+        "request": {
+          "protocol_version": 3,
+          "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+          "operation": "group.member.add",
+          "issued_at": "2026-12-24T15:00:00Z",
+          "expires_at": "2026-12-24T15:00:30Z",
+          "actor": {
+            "guild_id": "111111111111111111",
+            "user_id": "222222222222222222",
+            "interaction_id": "333333333333333333"
+          },
+          "inputs": {
+            "target_uuid": "12345678-1234-4234-8234-123456789abc",
+            "group_id": "fixture-group",
+            "generation": "gen-fixture-01",
+            "precondition": "fixture-reference"
+          },
+          "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12"
+        },
+        "possible_effect": true
+      },
+      "input": {
+        "protocol_version": 3,
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "group.member.add",
+        "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12",
+        "observed_at": "2026-12-24T15:00:05Z",
+        "outcome": "verified",
+        "result": {
+          "stage": "verified"
+        },
+        "error": null
+      },
+      "expect": {
+        "disposition": "verified",
+        "redispatch": false
+      }
+    },
+    {
+      "id": "02-uncertain",
+      "boundary": "bridge.response",
+      "context": {
+        "request": {
+          "protocol_version": 3,
+          "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+          "operation": "group.member.add",
+          "issued_at": "2026-12-24T15:00:00Z",
+          "expires_at": "2026-12-24T15:00:30Z",
+          "actor": {
+            "guild_id": "111111111111111111",
+            "user_id": "222222222222222222",
+            "interaction_id": "333333333333333333"
+          },
+          "inputs": {
+            "target_uuid": "12345678-1234-4234-8234-123456789abc",
+            "group_id": "fixture-group",
+            "generation": "gen-fixture-01",
+            "precondition": "fixture-reference"
+          },
+          "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12"
+        },
+        "possible_effect": true
+      },
+      "input": {
+        "protocol_version": 3,
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "group.member.add",
+        "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12",
+        "observed_at": "2026-12-24T15:00:05Z",
+        "outcome": "uncertain",
+        "result": null,
+        "error": {
+          "code": "DISPATCH_UNCERTAIN",
+          "message": "Verify recorded state"
+        }
+      },
+      "expect": {
+        "disposition": "uncertain",
+        "redispatch": false
+      }
+    },
+    {
+      "id": "02-missing",
+      "boundary": "bridge.response",
+      "context": {
+        "request": {
+          "protocol_version": 3,
+          "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+          "operation": "group.member.add",
+          "issued_at": "2026-12-24T15:00:00Z",
+          "expires_at": "2026-12-24T15:00:30Z",
+          "actor": {
+            "guild_id": "111111111111111111",
+            "user_id": "222222222222222222",
+            "interaction_id": "333333333333333333"
+          },
+          "inputs": {
+            "target_uuid": "12345678-1234-4234-8234-123456789abc",
+            "group_id": "fixture-group",
+            "generation": "gen-fixture-01",
+            "precondition": "fixture-reference"
+          },
+          "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12"
+        },
+        "possible_effect": true
+      },
+      "input": {
+        "protocol_version": 3,
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "group.member.add",
+        "observed_at": "2026-12-24T15:00:05Z",
+        "outcome": "verified",
+        "result": {
+          "stage": "verified"
+        },
+        "error": null
+      },
+      "expect": {
+        "disposition": "uncertain",
+        "redispatch": false
+      }
+    },
+    {
+      "id": "02-nested",
+      "boundary": "bridge.response",
+      "context": {
+        "request": {
+          "protocol_version": 3,
+          "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+          "operation": "group.member.add",
+          "issued_at": "2026-12-24T15:00:00Z",
+          "expires_at": "2026-12-24T15:00:30Z",
+          "actor": {
+            "guild_id": "111111111111111111",
+            "user_id": "222222222222222222",
+            "interaction_id": "333333333333333333"
+          },
+          "inputs": {
+            "target_uuid": "12345678-1234-4234-8234-123456789abc",
+            "group_id": "fixture-group",
+            "generation": "gen-fixture-01",
+            "precondition": "fixture-reference"
+          },
+          "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12"
+        },
+        "possible_effect": true
+      },
+      "input": {
+        "protocol_version": 3,
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "group.member.add",
+        "observed_at": "2026-12-24T15:00:05Z",
+        "outcome": "verified",
+        "result": {
+          "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12"
+        },
+        "error": null
+      },
+      "expect": {
+        "disposition": "uncertain",
+        "redispatch": false
+      }
+    },
+    {
+      "id": "02-wrong",
+      "boundary": "bridge.response",
+      "context": {
+        "request": {
+          "protocol_version": 3,
+          "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+          "operation": "group.member.add",
+          "issued_at": "2026-12-24T15:00:00Z",
+          "expires_at": "2026-12-24T15:00:30Z",
+          "actor": {
+            "guild_id": "111111111111111111",
+            "user_id": "222222222222222222",
+            "interaction_id": "333333333333333333"
+          },
+          "inputs": {
+            "target_uuid": "12345678-1234-4234-8234-123456789abc",
+            "group_id": "fixture-group",
+            "generation": "gen-fixture-01",
+            "precondition": "fixture-reference"
+          },
+          "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12"
+        },
+        "possible_effect": true
+      },
+      "input": {
+        "protocol_version": 3,
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "group.member.add",
+        "operation_id": "94067118-8db4-4345-b48c-3e3feba3722a",
+        "observed_at": "2026-12-24T15:00:05Z",
+        "outcome": "verified",
+        "result": {
+          "stage": "verified"
+        },
+        "error": null
+      },
+      "expect": {
+        "disposition": "uncertain",
+        "redispatch": false
+      }
+    },
+    {
+      "id": "02-mismatch-request",
+      "boundary": "bridge.response",
+      "context": {
+        "request": {
+          "protocol_version": 3,
+          "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+          "operation": "group.member.add",
+          "issued_at": "2026-12-24T15:00:00Z",
+          "expires_at": "2026-12-24T15:00:30Z",
+          "actor": {
+            "guild_id": "111111111111111111",
+            "user_id": "222222222222222222",
+            "interaction_id": "333333333333333333"
+          },
+          "inputs": {
+            "target_uuid": "12345678-1234-4234-8234-123456789abc",
+            "group_id": "fixture-group",
+            "generation": "gen-fixture-01",
+            "precondition": "fixture-reference"
+          },
+          "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12"
+        },
+        "possible_effect": true
+      },
+      "input": {
+        "protocol_version": 3,
+        "request_id": "94067118-8db4-4345-b48c-3e3feba3722a",
+        "operation": "group.member.add",
+        "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12",
+        "observed_at": "2026-12-24T15:00:05Z",
+        "outcome": "verified",
+        "result": {
+          "stage": "verified"
+        },
+        "error": null
+      },
+      "expect": {
+        "disposition": "uncertain",
+        "redispatch": false
+      }
+    },
+    {
+      "id": "02-offline-status",
+      "boundary": "bridge.status",
+      "context": {
+        "native_available": false,
+        "authenticated_status_scope": true
+      },
+      "input": {
+        "protocol_version": 3,
+        "request_id": "94067118-8db4-4345-b48c-3e3feba3722a",
+        "operation": "operation.status",
+        "issued_at": "2026-12-24T15:00:00Z",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "actor": {
+          "guild_id": "111111111111111111",
+          "user_id": "222222222222222222",
+          "interaction_id": "333333333333333333"
+        },
+        "inputs": {
+          "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12"
+        }
+      },
+      "expect": {
+        "allow_record_read": true,
+        "native_dispatch": false
+      }
+    },
+    {
+      "id": "03-plain",
+      "boundary": "inspection",
+      "context": {},
+      "input": {
+        "request": {
+          "protocol_version": 3,
+          "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+          "operation": "player.inspect",
+          "issued_at": "2026-12-24T15:00:00Z",
+          "expires_at": "2026-12-24T15:00:30Z",
+          "actor": {
+            "guild_id": "111111111111111111",
+            "user_id": "222222222222222222",
+            "interaction_id": "333333333333333333"
+          },
+          "inputs": {
+            "target_uuid": "12345678-1234-4234-8234-123456789abc"
+          }
+        },
+        "result": {
+          "target_uuid": "12345678-1234-4234-8234-123456789abc",
+          "generation": "gen-fixture-01",
+          "observed_at": "2026-12-24T15:00:00Z",
+          "identity": {
+            "state": "known",
+            "value": {
+              "username": "Example"
+            },
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "effective_grants": {
+            "state": "known",
+            "value": [
+              "fixture.join"
+            ],
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "groups": {
+            "state": "known",
+            "value": [],
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "direct_whitelist": {
+            "state": "known",
+            "value": false,
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "ban": {
+            "state": "known",
+            "value": {
+              "active": false,
+              "expires_at": null
+            },
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "restrictions": {
+            "state": "known",
+            "value": [],
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "precondition": null
+        }
+      },
+      "expect": {
+        "private": true,
+        "precondition": false
+      }
+    },
+    {
+      "id": "03-group-intent",
+      "boundary": "inspection",
+      "context": {
+        "allow_group": true,
+        "required_evidence": "fresh"
+      },
+      "input": {
+        "request": {
+          "protocol_version": 3,
+          "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+          "operation": "player.inspect",
+          "issued_at": "2026-12-24T15:00:00Z",
+          "expires_at": "2026-12-24T15:00:30Z",
+          "actor": {
+            "guild_id": "111111111111111111",
+            "user_id": "222222222222222222",
+            "interaction_id": "333333333333333333"
+          },
+          "inputs": {
+            "target_uuid": "12345678-1234-4234-8234-123456789abc",
+            "intended_operation": "group.member.add",
+            "group_id": "fixture-group"
+          }
+        },
+        "result": {
+          "target_uuid": "12345678-1234-4234-8234-123456789abc",
+          "generation": "gen-fixture-01",
+          "observed_at": "2026-12-24T15:00:00Z",
+          "identity": {
+            "state": "known",
+            "value": {
+              "username": "Example"
+            },
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "effective_grants": {
+            "state": "known",
+            "value": [
+              "fixture.join"
+            ],
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "groups": {
+            "state": "known",
+            "value": [],
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "direct_whitelist": {
+            "state": "known",
+            "value": false,
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "ban": {
+            "state": "known",
+            "value": {
+              "active": false,
+              "expires_at": null
+            },
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "restrictions": {
+            "state": "known",
+            "value": [],
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "precondition": {
+            "reference": "fixture-reference",
+            "expires_at": "2026-12-24T15:00:30Z"
+          }
+        }
+      },
+      "expect": {
+        "private": true,
+        "precondition": true
+      }
+    },
+    {
+      "id": "03-unknown",
+      "boundary": "inspection",
+      "context": {
+        "allow_group": true
+      },
+      "input": {
+        "request": {
+          "protocol_version": 3,
+          "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+          "operation": "player.inspect",
+          "issued_at": "2026-12-24T15:00:00Z",
+          "expires_at": "2026-12-24T15:00:30Z",
+          "actor": {
+            "guild_id": "111111111111111111",
+            "user_id": "222222222222222222",
+            "interaction_id": "333333333333333333"
+          },
+          "inputs": {
+            "target_uuid": "12345678-1234-4234-8234-123456789abc",
+            "intended_operation": "group.member.add",
+            "group_id": "fixture-group"
+          }
+        },
+        "result": {
+          "target_uuid": "12345678-1234-4234-8234-123456789abc",
+          "generation": "gen-fixture-01",
+          "observed_at": "2026-12-24T15:00:00Z",
+          "identity": {
+            "state": "known",
+            "value": {
+              "username": "Example"
+            },
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "effective_grants": {
+            "state": "known",
+            "value": [
+              "fixture.join"
+            ],
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "groups": {
+            "state": "known",
+            "value": [],
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "direct_whitelist": {
+            "state": "known",
+            "value": false,
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "ban": {
+            "state": "known",
+            "value": {
+              "active": false,
+              "expires_at": null
+            },
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "restrictions": {
+            "state": "unavailable",
+            "value": null,
+            "source": null,
+            "observed_at": null
+          },
+          "precondition": null
+        }
+      },
+      "expect": {
+        "private": true,
+        "precondition": false,
+        "write_enabled": false
+      }
+    },
+    {
+      "id": "03-missing-group",
+      "boundary": "inspection",
+      "context": {},
+      "input": {
+        "request": {
+          "protocol_version": 3,
+          "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+          "operation": "player.inspect",
+          "issued_at": "2026-12-24T15:00:00Z",
+          "expires_at": "2026-12-24T15:00:30Z",
+          "actor": {
+            "guild_id": "111111111111111111",
+            "user_id": "222222222222222222",
+            "interaction_id": "333333333333333333"
+          },
+          "inputs": {
+            "target_uuid": "12345678-1234-4234-8234-123456789abc",
+            "intended_operation": "group.member.add"
+          }
+        }
+      },
+      "expect": {
+        "reject": true,
+        "precondition": false
+      }
+    },
+    {
+      "id": "03-untrusted-result",
+      "boundary": "inspection",
+      "context": {},
+      "input": {
+        "request": {
+          "protocol_version": 3,
+          "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+          "operation": "player.inspect",
+          "issued_at": "2026-12-24T15:00:00Z",
+          "expires_at": "2026-12-24T15:00:30Z",
+          "actor": {
+            "guild_id": "111111111111111111",
+            "user_id": "222222222222222222",
+            "interaction_id": "333333333333333333"
+          },
+          "inputs": {
+            "target_uuid": "12345678-1234-4234-8234-123456789abc"
+          }
+        },
+        "result": {
+          "target_uuid": "12345678-1234-4234-8234-123456789abc",
+          "generation": "gen-fixture-01",
+          "observed_at": "2026-12-24T15:00:00Z",
+          "identity": {
+            "state": "known",
+            "value": {
+              "username": "Example"
+            },
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "effective_grants": {
+            "state": "known",
+            "value": [
+              "fixture.join"
+            ],
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "groups": {
+            "state": "known",
+            "value": [],
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "direct_whitelist": {
+            "state": "known",
+            "value": false,
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "ban": {
+            "state": "known",
+            "value": {
+              "active": false,
+              "expires_at": null
+            },
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "restrictions": {
+            "state": "known",
+            "value": [],
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "precondition": null,
+          "raw_provider_state": {
+            "opaque": "fixture"
+          }
+        }
+      },
+      "expect": {
+        "reject": true,
+        "raw_visible": false
+      }
+    },
+    {
+      "id": "03-stale",
+      "boundary": "inspection",
+      "context": {
+        "now": "2026-12-24T15:00:30Z"
+      },
+      "input": {
+        "request": {
+          "protocol_version": 3,
+          "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+          "operation": "player.inspect",
+          "issued_at": "2026-12-24T15:00:00Z",
+          "expires_at": "2026-12-24T15:00:30Z",
+          "actor": {
+            "guild_id": "111111111111111111",
+            "user_id": "222222222222222222",
+            "interaction_id": "333333333333333333"
+          },
+          "inputs": {
+            "target_uuid": "12345678-1234-4234-8234-123456789abc",
+            "intended_operation": "group.member.add",
+            "group_id": "fixture-group"
+          }
+        },
+        "result": {
+          "target_uuid": "12345678-1234-4234-8234-123456789abc",
+          "generation": "gen-fixture-01",
+          "observed_at": "2026-12-24T15:00:00Z",
+          "identity": {
+            "state": "known",
+            "value": {
+              "username": "Example"
+            },
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "effective_grants": {
+            "state": "known",
+            "value": [
+              "fixture.join"
+            ],
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "groups": {
+            "state": "known",
+            "value": [],
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "direct_whitelist": {
+            "state": "known",
+            "value": false,
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "ban": {
+            "state": "known",
+            "value": {
+              "active": false,
+              "expires_at": null
+            },
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "restrictions": {
+            "state": "known",
+            "value": [],
+            "source": "fixture-native-provider",
+            "observed_at": "2026-12-24T15:00:00Z"
+          },
+          "precondition": {
+            "reference": "fixture-reference",
+            "expires_at": "2026-12-24T15:00:30Z"
+          }
+        }
+      },
+      "expect": {
+        "precondition_usable": false
+      }
+    },
+    {
+      "id": "04-host-null",
+      "boundary": "event",
+      "context": {
+        "authenticated": true,
+        "now": "2026-12-24T15:00:05Z",
+        "current_generation": "gen-fixture-01",
+        "epoch": "epoch-fixture",
+        "last_settled": 1
+      },
+      "input": {
+        "event_version": 1,
+        "event_id": "a1acf1ef-aa34-43ea-aee6-e1222a3a228d",
+        "sequence": 2,
+        "epoch": "epoch-fixture",
+        "game_generation": null,
+        "type": "bridge.interrupted",
+        "occurred_at": "2026-12-24T15:00:00Z",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "origin": "receiver",
+        "audience": "tll_activity",
+        "payload": {
+          "state": "interrupted",
+          "evidence_time": "2026-12-24T15:00:00Z"
+        }
+      },
+      "expect": {
+        "disposition": "accept",
+        "republish": false
+      }
+    },
+    {
+      "id": "04-host-old",
+      "boundary": "event",
+      "context": {
+        "authenticated": true,
+        "now": "2026-12-24T15:00:05Z",
+        "current_generation": "gen-fixture-01",
+        "epoch": "epoch-fixture",
+        "last_settled": 1
+      },
+      "input": {
+        "event_version": 1,
+        "event_id": "a1acf1ef-aa34-43ea-aee6-e1222a3a228d",
+        "sequence": 2,
+        "epoch": "epoch-fixture",
+        "game_generation": "old",
+        "type": "bridge.interrupted",
+        "occurred_at": "2026-12-24T15:00:00Z",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "origin": "receiver",
+        "audience": "tll_activity",
+        "payload": {
+          "state": "interrupted",
+          "evidence_time": "2026-12-24T15:00:00Z"
+        }
+      },
+      "expect": {
+        "disposition": "reject",
+        "republish": false
+      }
+    },
+    {
+      "id": "04-spoof",
+      "boundary": "event",
+      "context": {
+        "authenticated": true,
+        "now": "2026-12-24T15:00:05Z",
+        "current_generation": "gen-fixture-01",
+        "epoch": "epoch-fixture",
+        "last_settled": 1
+      },
+      "input": {
+        "event_version": 1,
+        "event_id": "a1acf1ef-aa34-43ea-aee6-e1222a3a228d",
+        "sequence": 2,
+        "epoch": "epoch-fixture",
+        "game_generation": null,
+        "type": "bridge.interrupted",
+        "occurred_at": "2026-12-24T15:00:00Z",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "origin": "hytale",
+        "audience": "tll_activity",
+        "payload": {
+          "state": "interrupted",
+          "evidence_time": "2026-12-24T15:00:00Z"
+        }
+      },
+      "expect": {
+        "disposition": "reject",
+        "republish": false
+      }
+    },
+    {
+      "id": "04-unauthenticated",
+      "boundary": "event",
+      "context": {
+        "authenticated": false,
+        "now": "2026-12-24T15:00:05Z",
+        "current_generation": "gen-fixture-01",
+        "epoch": "epoch-fixture",
+        "last_settled": 1
+      },
+      "input": {
+        "event_version": 1,
+        "event_id": "a1acf1ef-aa34-43ea-aee6-e1222a3a228d",
+        "sequence": 2,
+        "epoch": "epoch-fixture",
+        "game_generation": null,
+        "type": "bridge.interrupted",
+        "occurred_at": "2026-12-24T15:00:00Z",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "origin": "receiver",
+        "audience": "tll_activity",
+        "payload": {
+          "state": "interrupted",
+          "evidence_time": "2026-12-24T15:00:00Z"
+        }
+      },
+      "expect": {
+        "disposition": "reject",
+        "republish": false
+      }
+    },
+    {
+      "id": "04-chat",
+      "boundary": "event",
+      "context": {
+        "authenticated": true,
+        "now": "2026-12-24T15:00:05Z",
+        "current_generation": "gen-fixture-01",
+        "epoch": "epoch-fixture",
+        "last_settled": 1
+      },
+      "input": {
+        "event_version": 1,
+        "event_id": "a1acf1ef-aa34-43ea-aee6-e1222a3a228d",
+        "sequence": 2,
+        "epoch": "epoch-fixture",
+        "game_generation": "gen-fixture-01",
+        "type": "chat.global",
+        "occurred_at": "2026-12-24T15:00:00Z",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "origin": "hytale",
+        "audience": "tll_public",
+        "payload": {
+          "session": "fixture-session",
+          "display_name": "Example",
+          "text": "Anyone heading to the arena?",
+          "message_id": "fixture-message"
+        }
+      },
+      "expect": {
+        "disposition": "accept",
+        "republish": false
+      }
+    },
+    {
+      "id": "04-chat-null",
+      "boundary": "event",
+      "context": {
+        "authenticated": true,
+        "now": "2026-12-24T15:00:05Z",
+        "current_generation": "gen-fixture-01",
+        "epoch": "epoch-fixture",
+        "last_settled": 1
+      },
+      "input": {
+        "event_version": 1,
+        "event_id": "a1acf1ef-aa34-43ea-aee6-e1222a3a228d",
+        "sequence": 2,
+        "epoch": "epoch-fixture",
+        "game_generation": null,
+        "type": "chat.global",
+        "occurred_at": "2026-12-24T15:00:00Z",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "origin": "hytale",
+        "audience": "tll_public",
+        "payload": {
+          "session": "fixture-session",
+          "display_name": "Example",
+          "text": "Anyone heading to the arena?",
+          "message_id": "fixture-message"
+        }
+      },
+      "expect": {
+        "disposition": "reject",
+        "republish": false
+      }
+    },
+    {
+      "id": "04-chat-stale",
+      "boundary": "event",
+      "context": {
+        "authenticated": true,
+        "now": "2026-12-24T15:00:05Z",
+        "current_generation": "gen-fixture-01",
+        "epoch": "epoch-fixture",
+        "last_settled": 1
+      },
+      "input": {
+        "event_version": 1,
+        "event_id": "a1acf1ef-aa34-43ea-aee6-e1222a3a228d",
+        "sequence": 2,
+        "epoch": "epoch-fixture",
+        "game_generation": "old",
+        "type": "chat.global",
+        "occurred_at": "2026-12-24T15:00:00Z",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "origin": "hytale",
+        "audience": "tll_public",
+        "payload": {
+          "session": "fixture-session",
+          "display_name": "Example",
+          "text": "Anyone heading to the arena?",
+          "message_id": "fixture-message"
+        }
+      },
+      "expect": {
+        "disposition": "reject",
+        "republish": false
+      }
+    },
+    {
+      "id": "04-expired",
+      "boundary": "event",
+      "context": {
+        "authenticated": true,
+        "now": "2026-12-24T15:00:30Z",
+        "current_generation": "gen-fixture-01",
+        "epoch": "epoch-fixture",
+        "last_settled": 1
+      },
+      "input": {
+        "event_version": 1,
+        "event_id": "a1acf1ef-aa34-43ea-aee6-e1222a3a228d",
+        "sequence": 2,
+        "epoch": "epoch-fixture",
+        "game_generation": "gen-fixture-01",
+        "type": "chat.global",
+        "occurred_at": "2026-12-24T15:00:00Z",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "origin": "hytale",
+        "audience": "tll_public",
+        "payload": {
+          "session": "fixture-session",
+          "display_name": "Example",
+          "text": "Anyone heading to the arena?",
+          "message_id": "fixture-message"
+        }
+      },
+      "expect": {
+        "disposition": "expired",
+        "republish": false
+      }
+    },
+    {
+      "id": "04-sequence-gap",
+      "boundary": "event",
+      "context": {
+        "authenticated": true,
+        "now": "2026-12-24T15:00:05Z",
+        "current_generation": "gen-fixture-01",
+        "epoch": "epoch-fixture",
+        "last_settled": 1
+      },
+      "input": {
+        "event_version": 1,
+        "event_id": "a1acf1ef-aa34-43ea-aee6-e1222a3a228d",
+        "sequence": 4,
+        "epoch": "epoch-fixture",
+        "game_generation": null,
+        "type": "bridge.interrupted",
+        "occurred_at": "2026-12-24T15:00:00Z",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "origin": "receiver",
+        "audience": "tll_activity",
+        "payload": {
+          "state": "interrupted",
+          "evidence_time": "2026-12-24T15:00:00Z"
+        }
+      },
+      "expect": {
+        "disposition": "hold-cursor",
+        "republish": false
+      }
+    },
+    {
+      "id": "04-epoch-gap",
+      "boundary": "event",
+      "context": {
+        "authenticated": true,
+        "now": "2026-12-24T15:00:05Z",
+        "current_generation": "gen-fixture-01",
+        "epoch": "epoch-fixture",
+        "last_settled": 1
+      },
+      "input": {
+        "event_version": 1,
+        "event_id": "a1acf1ef-aa34-43ea-aee6-e1222a3a228d",
+        "sequence": 2,
+        "epoch": "new-epoch",
+        "game_generation": null,
+        "type": "bridge.interrupted",
+        "occurred_at": "2026-12-24T15:00:00Z",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "origin": "receiver",
+        "audience": "tll_activity",
+        "payload": {
+          "state": "interrupted",
+          "evidence_time": "2026-12-24T15:00:00Z"
+        }
+      },
+      "expect": {
+        "disposition": "hold-cursor",
+        "republish": false
+      }
+    },
+    {
+      "id": "04-receipt-replay",
+      "boundary": "event",
+      "context": {
+        "authenticated": true,
+        "now": "2026-12-24T15:00:05Z",
+        "current_generation": "gen-fixture-01",
+        "epoch": "epoch-fixture",
+        "last_settled": 2,
+        "prior_event_id": "a1acf1ef-aa34-43ea-aee6-e1222a3a228d"
+      },
+      "input": {
+        "event_version": 1,
+        "event_id": "a1acf1ef-aa34-43ea-aee6-e1222a3a228d",
+        "sequence": 2,
+        "epoch": "epoch-fixture",
+        "game_generation": "gen-fixture-01",
+        "type": "chat.global",
+        "occurred_at": "2026-12-24T15:00:00Z",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "origin": "hytale",
+        "audience": "tll_public",
+        "payload": {
+          "session": "fixture-session",
+          "display_name": "Example",
+          "text": "Anyone heading to the arena?",
+          "message_id": "fixture-message"
+        }
+      },
+      "expect": {
+        "disposition": "reuse-receipt",
+        "republish": false
+      }
+    },
+    {
+      "id": "04-receipt-conflict",
+      "boundary": "event",
+      "context": {
+        "authenticated": true,
+        "now": "2026-12-24T15:00:05Z",
+        "current_generation": "gen-fixture-01",
+        "epoch": "epoch-fixture",
+        "last_settled": 2,
+        "prior_event_id": "a1acf1ef-aa34-43ea-aee6-e1222a3a228d"
+      },
+      "input": {
+        "event_version": 1,
+        "event_id": "94067118-8db4-4345-b48c-3e3feba3722a",
+        "sequence": 2,
+        "epoch": "epoch-fixture",
+        "game_generation": "gen-fixture-01",
+        "type": "chat.global",
+        "occurred_at": "2026-12-24T15:00:00Z",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "origin": "hytale",
+        "audience": "tll_public",
+        "payload": {
+          "session": "fixture-session",
+          "display_name": "Example",
+          "text": "Anyone heading to the arena?",
+          "message_id": "fixture-message"
+        }
+      },
+      "expect": {
+        "disposition": "hold-cursor",
+        "republish": false
+      }
+    },
+    {
+      "id": "05-read",
+      "boundary": "native.request",
+      "context": {
+        "peer_verified": true,
+        "current_generation": "gen-fixture-01"
+      },
+      "input": {
+        "native_version": 1,
+        "kind": "request",
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "session.snapshot",
+        "generation": "gen-fixture-01",
+        "inputs": {}
+      },
+      "expect": {
+        "envelope": "accept",
+        "effect": false
+      }
+    },
+    {
+      "id": "05-unknown-family",
+      "boundary": "native.request",
+      "context": {
+        "peer_verified": true,
+        "current_generation": "gen-fixture-01"
+      },
+      "input": {
+        "native_version": 1,
+        "kind": "request",
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "unregistered.fixture",
+        "generation": "gen-fixture-01",
+        "inputs": {}
+      },
+      "expect": {
+        "envelope": "reject",
+        "effect": false
+      }
+    },
+    {
+      "id": "05-unqualified-peer",
+      "boundary": "native.request",
+      "context": {
+        "peer_verified": false,
+        "current_generation": "gen-fixture-01"
+      },
+      "input": {
+        "native_version": 1,
+        "kind": "request",
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "session.snapshot",
+        "generation": "gen-fixture-01",
+        "inputs": {}
+      },
+      "expect": {
+        "envelope": "reject",
+        "effect": false
+      }
+    },
+    {
+      "id": "05-native-status",
+      "boundary": "native.request",
+      "context": {
+        "peer_verified": true,
+        "current_generation": "gen-fixture-01"
+      },
+      "input": {
+        "native_version": 1,
+        "kind": "request",
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "operation.status",
+        "generation": "gen-fixture-01",
+        "inputs": {}
+      },
+      "expect": {
+        "envelope": "reject",
+        "effect": false
+      }
+    },
+    {
+      "id": "06-valid",
+      "boundary": "native.request",
+      "context": {
+        "peer_verified": true,
+        "current_generation": "gen-fixture-01",
+        "now": "2026-12-24T15:00:05Z"
+      },
+      "input": {
+        "native_version": 1,
+        "kind": "request",
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "group.member.add",
+        "generation": "gen-fixture-01",
+        "inputs": {
+          "target_uuid": "12345678-1234-4234-8234-123456789abc",
+          "group_id": "fixture-group"
+        },
+        "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "step_index": 0
+      },
+      "expect": {
+        "envelope": "accept",
+        "effect": false
+      }
+    },
+    {
+      "id": "06-missing-id",
+      "boundary": "native.request",
+      "context": {
+        "peer_verified": true,
+        "current_generation": "gen-fixture-01",
+        "now": "2026-12-24T15:00:05Z"
+      },
+      "input": {
+        "native_version": 1,
+        "kind": "request",
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "group.member.add",
+        "generation": "gen-fixture-01",
+        "inputs": {
+          "target_uuid": "12345678-1234-4234-8234-123456789abc",
+          "group_id": "fixture-group"
+        },
+        "expires_at": "2026-12-24T15:00:30Z",
+        "step_index": 0
+      },
+      "expect": {
+        "envelope": "reject",
+        "effect": false
+      }
+    },
+    {
+      "id": "06-missing-deadline",
+      "boundary": "native.request",
+      "context": {
+        "peer_verified": true,
+        "current_generation": "gen-fixture-01",
+        "now": "2026-12-24T15:00:05Z"
+      },
+      "input": {
+        "native_version": 1,
+        "kind": "request",
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "group.member.add",
+        "generation": "gen-fixture-01",
+        "inputs": {
+          "target_uuid": "12345678-1234-4234-8234-123456789abc",
+          "group_id": "fixture-group"
+        },
+        "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12",
+        "step_index": 0
+      },
+      "expect": {
+        "envelope": "reject",
+        "effect": false
+      }
+    },
+    {
+      "id": "06-expired",
+      "boundary": "native.request",
+      "context": {
+        "peer_verified": true,
+        "current_generation": "gen-fixture-01",
+        "now": "2026-12-24T15:00:30Z"
+      },
+      "input": {
+        "native_version": 1,
+        "kind": "request",
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "group.member.add",
+        "generation": "gen-fixture-01",
+        "inputs": {
+          "target_uuid": "12345678-1234-4234-8234-123456789abc",
+          "group_id": "fixture-group"
+        },
+        "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "step_index": 0
+      },
+      "expect": {
+        "envelope": "reject",
+        "effect": false
+      }
+    },
+    {
+      "id": "06-wrong-generation",
+      "boundary": "native.request",
+      "context": {
+        "peer_verified": true,
+        "current_generation": "gen-fixture-01",
+        "now": "2026-12-24T15:00:05Z"
+      },
+      "input": {
+        "native_version": 1,
+        "kind": "request",
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "group.member.add",
+        "generation": "old",
+        "inputs": {
+          "target_uuid": "12345678-1234-4234-8234-123456789abc",
+          "group_id": "fixture-group"
+        },
+        "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "step_index": 0
+      },
+      "expect": {
+        "envelope": "reject",
+        "effect": false
+      }
+    },
+    {
+      "id": "06-read-with-write-fields",
+      "boundary": "native.request",
+      "context": {
+        "peer_verified": true,
+        "current_generation": "gen-fixture-01",
+        "now": "2026-12-24T15:00:05Z"
+      },
+      "input": {
+        "native_version": 1,
+        "kind": "request",
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "session.snapshot",
+        "generation": "gen-fixture-01",
+        "inputs": {},
+        "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "step_index": 0
+      },
+      "expect": {
+        "envelope": "reject",
+        "effect": false
+      }
+    },
+    {
+      "id": "06-reply",
+      "boundary": "native.response",
+      "context": {
+        "request": {
+          "native_version": 1,
+          "kind": "request",
+          "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+          "operation": "group.member.add",
+          "generation": "gen-fixture-01",
+          "inputs": {
+            "target_uuid": "12345678-1234-4234-8234-123456789abc",
+            "group_id": "fixture-group"
+          },
+          "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12",
+          "expires_at": "2026-12-24T15:00:30Z",
+          "step_index": 0
+        }
+      },
+      "input": {
+        "native_version": 1,
+        "kind": "response",
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "group.member.add",
+        "generation": "gen-fixture-01",
+        "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12",
+        "outcome": "verified",
+        "result": {
+          "target_uuid": "12345678-1234-4234-8234-123456789abc"
+        },
+        "error": null,
+        "step_index": 0
+      },
+      "expect": {
+        "disposition": "verified",
+        "redispatch": false
+      }
+    },
+    {
+      "id": "06-wrong-step-echo",
+      "boundary": "native.response",
+      "context": {
+        "request": {
+          "native_version": 1,
+          "kind": "request",
+          "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+          "operation": "group.member.add",
+          "generation": "gen-fixture-01",
+          "inputs": {
+            "target_uuid": "12345678-1234-4234-8234-123456789abc",
+            "group_id": "fixture-group"
+          },
+          "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12",
+          "expires_at": "2026-12-24T15:00:30Z",
+          "step_index": 0
+        },
+        "possible_effect": true
+      },
+      "input": {
+        "native_version": 1,
+        "kind": "response",
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "group.member.add",
+        "generation": "gen-fixture-01",
+        "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12",
+        "outcome": "verified",
+        "result": {
+          "target_uuid": "12345678-1234-4234-8234-123456789abc"
+        },
+        "error": null,
+        "step_index": 1
+      },
+      "expect": {
+        "disposition": "uncertain",
+        "redispatch": false
+      }
+    },
+    {
+      "id": "06-wrong-reply-id",
+      "boundary": "native.response",
+      "context": {
+        "request": {
+          "native_version": 1,
+          "kind": "request",
+          "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+          "operation": "group.member.add",
+          "generation": "gen-fixture-01",
+          "inputs": {
+            "target_uuid": "12345678-1234-4234-8234-123456789abc",
+            "group_id": "fixture-group"
+          },
+          "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12",
+          "expires_at": "2026-12-24T15:00:30Z",
+          "step_index": 0
+        },
+        "possible_effect": true
+      },
+      "input": {
+        "native_version": 1,
+        "kind": "response",
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "group.member.add",
+        "generation": "gen-fixture-01",
+        "operation_id": "94067118-8db4-4345-b48c-3e3feba3722a",
+        "outcome": "verified",
+        "result": {
+          "target_uuid": "12345678-1234-4234-8234-123456789abc"
+        },
+        "error": null,
+        "step_index": 0
+      },
+      "expect": {
+        "disposition": "uncertain",
+        "redispatch": false
+      }
+    },
+    {
+      "id": "06-identical-intent",
+      "boundary": "native.journal",
+      "context": {
+        "prior": {
+          "native_version": 1,
+          "kind": "request",
+          "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+          "operation": "group.member.add",
+          "generation": "gen-fixture-01",
+          "inputs": {
+            "target_uuid": "12345678-1234-4234-8234-123456789abc",
+            "group_id": "fixture-group"
+          },
+          "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12",
+          "expires_at": "2026-12-24T15:00:30Z",
+          "step_index": 0
+        },
+        "prior_outcome": "verified"
+      },
+      "input": {
+        "native_version": 1,
+        "kind": "request",
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "group.member.add",
+        "generation": "gen-fixture-01",
+        "inputs": {
+          "target_uuid": "12345678-1234-4234-8234-123456789abc",
+          "group_id": "fixture-group"
+        },
+        "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "step_index": 0
+      },
+      "expect": {
+        "disposition": "reuse-receipt",
+        "additional_effects": 0
+      }
+    },
+    {
+      "id": "06-changed-intent",
+      "boundary": "native.journal",
+      "context": {
+        "prior": {
+          "native_version": 1,
+          "kind": "request",
+          "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+          "operation": "group.member.add",
+          "generation": "gen-fixture-01",
+          "inputs": {
+            "target_uuid": "12345678-1234-4234-8234-123456789abc",
+            "group_id": "fixture-group"
+          },
+          "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12",
+          "expires_at": "2026-12-24T15:00:30Z",
+          "step_index": 0
+        },
+        "prior_outcome": "verified",
+        "same_step_slot": true
+      },
+      "input": {
+        "native_version": 1,
+        "kind": "request",
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "group.member.add",
+        "generation": "gen-fixture-01",
+        "inputs": {
+          "target_uuid": "12345678-1234-4234-8234-123456789abc",
+          "group_id": "other-fixture-group"
+        },
+        "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "step_index": 0
+      },
+      "expect": {
+        "disposition": "conflict",
+        "additional_effects": 0
+      }
+    },
+    {
+      "id": "06-lost-reply",
+      "boundary": "native.journal",
+      "context": {
+        "possible_effect": true
+      },
+      "input": {
+        "native_version": 1,
+        "kind": "request",
+        "request_id": "910b1d98-e7d4-478f-a327-749b39ed573a",
+        "operation": "group.member.add",
+        "generation": "gen-fixture-01",
+        "inputs": {
+          "target_uuid": "12345678-1234-4234-8234-123456789abc",
+          "group_id": "fixture-group"
+        },
+        "operation_id": "eb127ba5-36dd-418d-910b-c4961d5d6f12",
+        "expires_at": "2026-12-24T15:00:30Z",
+        "step_index": 0
+      },
+      "expect": {
+        "disposition": "uncertain-status-only",
+        "additional_effects": 0
+      }
+    },
+    {
+      "id": "fresh-age-1",
+      "boundary": "freshness",
+      "context": {
+        "current_generation": "gen-fixture-01",
+        "cadence_seconds": 60,
+        "population_cap_seconds": 75,
+        "last_observed_after_seconds": 45,
+        "capacity_cap_seconds": 60
+      },
+      "input": {
+        "population": {
+          "value": 7,
+          "age_seconds": 20,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native"
+        },
+        "roster": {
+          "value": 7,
+          "age_seconds": 20,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native",
+          "compatible": true
+        },
+        "capacity": {
+          "value": 30,
+          "age_seconds": 20,
+          "generation": "gen-fixture-01",
+          "source": "fixture-capacity",
+          "kind": "effective"
+        }
+      },
+      "expect": {
+        "population": "current",
+        "roster": "current",
+        "capacity_known": true,
+        "occupancy": "current"
+      }
+    },
+    {
+      "id": "fresh-age-2",
+      "boundary": "freshness",
+      "context": {
+        "current_generation": "gen-fixture-01",
+        "cadence_seconds": 60,
+        "population_cap_seconds": 75,
+        "last_observed_after_seconds": 45,
+        "capacity_cap_seconds": 60
+      },
+      "input": {
+        "population": {
+          "value": 7,
+          "age_seconds": 21,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native"
+        },
+        "roster": {
+          "value": 7,
+          "age_seconds": 21,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native",
+          "compatible": true
+        },
+        "capacity": {
+          "value": 30,
+          "age_seconds": 21,
+          "generation": "gen-fixture-01",
+          "source": "fixture-capacity",
+          "kind": "effective"
+        }
+      },
+      "expect": {
+        "population": "current",
+        "roster": "current",
+        "capacity_known": true,
+        "occupancy": "current"
+      }
+    },
+    {
+      "id": "fresh-age-3",
+      "boundary": "freshness",
+      "context": {
+        "current_generation": "gen-fixture-01",
+        "cadence_seconds": 60,
+        "population_cap_seconds": 75,
+        "last_observed_after_seconds": 45,
+        "capacity_cap_seconds": 60
+      },
+      "input": {
+        "population": {
+          "value": 7,
+          "age_seconds": 45,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native"
+        },
+        "roster": {
+          "value": 7,
+          "age_seconds": 45,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native",
+          "compatible": true
+        },
+        "capacity": {
+          "value": 30,
+          "age_seconds": 45,
+          "generation": "gen-fixture-01",
+          "source": "fixture-capacity",
+          "kind": "effective"
+        }
+      },
+      "expect": {
+        "population": "current",
+        "roster": "current",
+        "capacity_known": true,
+        "occupancy": "current"
+      }
+    },
+    {
+      "id": "fresh-age-4",
+      "boundary": "freshness",
+      "context": {
+        "current_generation": "gen-fixture-01",
+        "cadence_seconds": 60,
+        "population_cap_seconds": 75,
+        "last_observed_after_seconds": 45,
+        "capacity_cap_seconds": 60
+      },
+      "input": {
+        "population": {
+          "value": 7,
+          "age_seconds": 45.5,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native"
+        },
+        "roster": {
+          "value": 7,
+          "age_seconds": 45.5,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native",
+          "compatible": true
+        },
+        "capacity": {
+          "value": 30,
+          "age_seconds": 45.5,
+          "generation": "gen-fixture-01",
+          "source": "fixture-capacity",
+          "kind": "effective"
+        }
+      },
+      "expect": {
+        "population": "last_observed",
+        "roster": "last_observed",
+        "capacity_known": true,
+        "occupancy": "last_observed"
+      }
+    },
+    {
+      "id": "fresh-age-5",
+      "boundary": "freshness",
+      "context": {
+        "current_generation": "gen-fixture-01",
+        "cadence_seconds": 60,
+        "population_cap_seconds": 75,
+        "last_observed_after_seconds": 45,
+        "capacity_cap_seconds": 60
+      },
+      "input": {
+        "population": {
+          "value": 7,
+          "age_seconds": 60,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native"
+        },
+        "roster": {
+          "value": 7,
+          "age_seconds": 60,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native",
+          "compatible": true
+        },
+        "capacity": {
+          "value": 30,
+          "age_seconds": 60,
+          "generation": "gen-fixture-01",
+          "source": "fixture-capacity",
+          "kind": "effective"
+        }
+      },
+      "expect": {
+        "population": "last_observed",
+        "roster": "last_observed",
+        "capacity_known": true,
+        "occupancy": "last_observed"
+      }
+    },
+    {
+      "id": "fresh-age-6",
+      "boundary": "freshness",
+      "context": {
+        "current_generation": "gen-fixture-01",
+        "cadence_seconds": 60,
+        "population_cap_seconds": 75,
+        "last_observed_after_seconds": 45,
+        "capacity_cap_seconds": 60
+      },
+      "input": {
+        "population": {
+          "value": 7,
+          "age_seconds": 75,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native"
+        },
+        "roster": {
+          "value": 7,
+          "age_seconds": 75,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native",
+          "compatible": true
+        },
+        "capacity": {
+          "value": 30,
+          "age_seconds": 75,
+          "generation": "gen-fixture-01",
+          "source": "fixture-capacity",
+          "kind": "effective"
+        }
+      },
+      "expect": {
+        "population": "last_observed",
+        "roster": "last_observed",
+        "capacity_known": false,
+        "occupancy": "unknown"
+      }
+    },
+    {
+      "id": "fresh-age-7",
+      "boundary": "freshness",
+      "context": {
+        "current_generation": "gen-fixture-01",
+        "cadence_seconds": 60,
+        "population_cap_seconds": 75,
+        "last_observed_after_seconds": 45,
+        "capacity_cap_seconds": 60
+      },
+      "input": {
+        "population": {
+          "value": 7,
+          "age_seconds": 75.001,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native"
+        },
+        "roster": {
+          "value": 7,
+          "age_seconds": 75.001,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native",
+          "compatible": true
+        },
+        "capacity": {
+          "value": 30,
+          "age_seconds": 75.001,
+          "generation": "gen-fixture-01",
+          "source": "fixture-capacity",
+          "kind": "effective"
+        }
+      },
+      "expect": {
+        "population": "unknown",
+        "roster": "unknown",
+        "capacity_known": false,
+        "occupancy": "unknown"
+      }
+    },
+    {
+      "id": "fresh-independent-capacity",
+      "boundary": "freshness",
+      "context": {
+        "current_generation": "gen-fixture-01",
+        "cadence_seconds": 60,
+        "population_cap_seconds": 75,
+        "last_observed_after_seconds": 45,
+        "capacity_cap_seconds": 60
+      },
+      "input": {
+        "population": {
+          "value": 7,
+          "age_seconds": 76,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native"
+        },
+        "roster": {
+          "value": 7,
+          "age_seconds": 75,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native",
+          "compatible": false
+        },
+        "capacity": {
+          "value": 30,
+          "age_seconds": 8,
+          "generation": "gen-fixture-01",
+          "source": "fixture-capacity",
+          "kind": "effective"
+        }
+      },
+      "expect": {
+        "population": "unknown",
+        "roster": "unknown",
+        "capacity_known": true,
+        "occupancy": "unknown"
+      }
+    },
+    {
+      "id": "fresh-mixed-roster",
+      "boundary": "freshness",
+      "context": {
+        "current_generation": "gen-fixture-01",
+        "cadence_seconds": 60,
+        "population_cap_seconds": 75,
+        "last_observed_after_seconds": 45,
+        "capacity_cap_seconds": 60
+      },
+      "input": {
+        "population": {
+          "value": 7,
+          "age_seconds": 45,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native"
+        },
+        "roster": {
+          "value": 7,
+          "age_seconds": 8,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native",
+          "compatible": false
+        },
+        "capacity": {
+          "value": 30,
+          "age_seconds": 8,
+          "generation": "gen-fixture-01",
+          "source": "fixture-capacity",
+          "kind": "effective"
+        }
+      },
+      "expect": {
+        "population": "current",
+        "roster": "unknown",
+        "capacity_known": true,
+        "occupancy": "current"
+      }
+    },
+    {
+      "id": "fresh-generation-jump",
+      "boundary": "freshness",
+      "context": {
+        "current_generation": "gen-fixture-01",
+        "cadence_seconds": 60,
+        "population_cap_seconds": 75,
+        "last_observed_after_seconds": 45,
+        "capacity_cap_seconds": 60
+      },
+      "input": {
+        "population": {
+          "value": 7,
+          "age_seconds": 1,
+          "generation": "old",
+          "source": "fixture-native"
+        },
+        "roster": {
+          "value": 7,
+          "age_seconds": 1,
+          "generation": "old",
+          "source": "fixture-native",
+          "compatible": true
+        },
+        "capacity": {
+          "value": 30,
+          "age_seconds": 3,
+          "generation": "gen-fixture-01",
+          "source": "fixture-capacity",
+          "kind": "effective"
+        }
+      },
+      "expect": {
+        "population": "unknown",
+        "roster": "unknown",
+        "capacity_known": true,
+        "occupancy": "unknown"
+      }
+    },
+    {
+      "id": "fresh-source-conflict",
+      "boundary": "freshness",
+      "context": {
+        "current_generation": "gen-fixture-01",
+        "cadence_seconds": 60,
+        "population_cap_seconds": 75,
+        "last_observed_after_seconds": 45,
+        "capacity_cap_seconds": 60
+      },
+      "input": {
+        "population": {
+          "value": 7,
+          "age_seconds": 1,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native",
+          "conflict": true
+        },
+        "roster": {
+          "value": 7,
+          "age_seconds": 1,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native",
+          "conflict": true,
+          "compatible": true
+        },
+        "capacity": {
+          "value": 30,
+          "age_seconds": 3,
+          "generation": "gen-fixture-01",
+          "source": "fixture-capacity",
+          "kind": "effective"
+        }
+      },
+      "expect": {
+        "population": "unknown",
+        "roster": "unknown",
+        "capacity_known": true,
+        "occupancy": "unknown"
+      }
+    },
+    {
+      "id": "fresh-explicit-withdrawal",
+      "boundary": "freshness",
+      "context": {
+        "current_generation": "gen-fixture-01",
+        "cadence_seconds": 60,
+        "population_cap_seconds": 75,
+        "last_observed_after_seconds": 45,
+        "capacity_cap_seconds": 60
+      },
+      "input": {
+        "population": {
+          "value": 7,
+          "age_seconds": 2,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native",
+          "invalidated": true
+        },
+        "roster": {
+          "value": 7,
+          "age_seconds": 2,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native",
+          "invalidated": true,
+          "compatible": true
+        },
+        "capacity": {
+          "value": 30,
+          "age_seconds": 6,
+          "generation": "gen-fixture-01",
+          "source": "fixture-capacity",
+          "kind": "effective"
+        }
+      },
+      "expect": {
+        "population": "unknown",
+        "roster": "unknown",
+        "capacity_known": true,
+        "occupancy": "unknown"
+      }
+    },
+    {
+      "id": "fresh-future",
+      "boundary": "freshness",
+      "context": {
+        "current_generation": "gen-fixture-01",
+        "cadence_seconds": 60,
+        "population_cap_seconds": 75,
+        "last_observed_after_seconds": 45,
+        "capacity_cap_seconds": 60
+      },
+      "input": {
+        "population": {
+          "value": 7,
+          "age_seconds": -1,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native"
+        },
+        "roster": {
+          "value": 7,
+          "age_seconds": -1,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native",
+          "compatible": true
+        },
+        "capacity": {
+          "value": 30,
+          "age_seconds": 59,
+          "generation": "gen-fixture-01",
+          "source": "fixture-capacity",
+          "kind": "effective"
+        }
+      },
+      "expect": {
+        "population": "unknown",
+        "roster": "unknown",
+        "capacity_known": true,
+        "occupancy": "unknown"
+      }
+    },
+    {
+      "id": "fresh-unproved-capacity",
+      "boundary": "freshness",
+      "context": {
+        "current_generation": "gen-fixture-01",
+        "cadence_seconds": 60,
+        "population_cap_seconds": 75,
+        "last_observed_after_seconds": 45,
+        "capacity_cap_seconds": 60
+      },
+      "input": {
+        "population": {
+          "value": 7,
+          "age_seconds": 53,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native"
+        },
+        "roster": {
+          "value": 7,
+          "age_seconds": 53,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native",
+          "compatible": true
+        },
+        "capacity": {
+          "value": 30,
+          "age_seconds": 20,
+          "generation": "gen-fixture-01",
+          "source": "fixture-capacity",
+          "kind": "configured_max_only"
+        }
+      },
+      "expect": {
+        "population": "last_observed",
+        "roster": "last_observed",
+        "capacity_known": false,
+        "occupancy": "unknown"
+      }
+    },
+    {
+      "id": "fresh-missed-poll",
+      "boundary": "freshness",
+      "context": {
+        "current_generation": "gen-fixture-01",
+        "cadence_seconds": 60,
+        "population_cap_seconds": 75,
+        "last_observed_after_seconds": 45,
+        "capacity_cap_seconds": 60
+      },
+      "input": {
+        "population": {
+          "value": 7,
+          "age_seconds": 62,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native",
+          "last_poll": "timeout",
+          "cache_received_age_seconds": 1
+        },
+        "roster": {
+          "value": 7,
+          "age_seconds": 62,
+          "generation": "gen-fixture-01",
+          "source": "fixture-native",
+          "compatible": true
+        },
+        "capacity": {
+          "value": 30,
+          "age_seconds": 2,
+          "generation": "gen-fixture-01",
+          "source": "fixture-capacity",
+          "kind": "effective"
+        }
+      },
+      "expect": {
+        "population": "last_observed",
+        "roster": "last_observed",
+        "capacity_known": true,
+        "occupancy": "last_observed"
+      }
+    },
+    {
+      "id": "provider-id-down",
+      "boundary": "provider",
+      "context": {},
+      "input": {
+        "provider": "PlayerDB",
+        "result": "timeout"
+      },
+      "expect": {
+        "withdraw": [
+          "public_identity"
+        ],
+        "retry": false
+      }
+    },
+    {
+      "id": "provider-render-generic",
+      "boundary": "provider",
+      "context": {},
+      "input": {
+        "provider": "Hyvatar",
+        "result": "generic_placeholder"
+      },
+      "expect": {
+        "withdraw": [
+          "player_specific_render"
+        ],
+        "retry": false
+      }
+    },
+    {
+      "id": "provider-directory-throttle",
+      "boundary": "provider",
+      "context": {},
+      "input": {
+        "provider": "HytaleONE",
+        "status": 429,
+        "headers": {
+          "Retry-After": "120"
+        }
+      },
+      "expect": {
+        "withdraw": [
+          "fresh_directory"
+        ],
+        "retry": false,
+        "minimum_cooldown_seconds": 120
+      }
+    },
+    {
+      "id": "provider-directory-null",
+      "boundary": "provider",
+      "context": {},
+      "input": {
+        "provider": "HytaleONE",
+        "result": {
+          "players_online": null
+        }
+      },
+      "expect": {
+        "observed_count": null,
+        "zero": false
+      }
+    },
+    {
+      "id": "provider-directory-zero",
+      "boundary": "provider",
+      "context": {},
+      "input": {
+        "provider": "HytaleONE",
+        "result": {
+          "players_online": 0
+        }
+      },
+      "expect": {
+        "observed_count": 0,
+        "zero": true
+      }
+    },
+    {
+      "id": "provider-schema-change",
+      "boundary": "provider",
+      "context": {},
+      "input": {
+        "provider": "PlayerDB",
+        "result": {
+          "first_party_assertion": "fixture"
+        }
+      },
+      "expect": {
+        "withdraw": [
+          "public_identity"
+        ],
+        "retry": false,
+        "administrative_identity": false
+      }
+    },
+    {
+      "id": "provider-archive-inactive",
+      "boundary": "provider",
+      "context": {},
+      "input": {
+        "provider": "HyTags",
+        "result": "not_configured"
+      },
+      "expect": {
+        "withdraw": [
+          "provider_history"
+        ],
+        "retry": false
+      }
+    },
+    {
+      "id": "provider-native-loss",
+      "boundary": "provider",
+      "context": {},
+      "input": {
+        "provider": "native",
+        "result": "peer_unavailable"
+      },
+      "expect": {
+        "withdraw": [
+          "native_effects",
+          "native_population"
+        ],
+        "independent_public_available": true,
+        "retry": false
+      }
+    },
+    {
+      "id": "provider-public-outage",
+      "boundary": "provider",
+      "context": {},
+      "input": {
+        "provider": "all_public",
+        "result": "denied"
+      },
+      "expect": {
+        "withdraw": [
+          "public_optional"
+        ],
+        "ordinary_aura": true,
+        "legacy_htll": true,
+        "native_b_independent": true,
+        "retry": false
+      }
+    },
+    {
+      "id": "auth-old-403",
+      "boundary": "authentication",
+      "context": {},
+      "input": {
+        "historical_unauthenticated_status": 403
+      },
+      "expect": {
+        "conclude_no_official_access": false,
+        "repeat_probe": false
+      }
+    },
+    {
+      "id": "auth-reuse-game-auth",
+      "boundary": "authentication",
+      "context": {},
+      "input": {
+        "consumer": "standalone_aura",
+        "credential": "server_managed_identity"
+      },
+      "expect": {
+        "authorized": false,
+        "transfer": false,
+        "attempt": false
+      }
+    },
+    {
+      "id": "auth-no-standalone-contract",
+      "boundary": "authentication",
+      "context": {},
+      "input": {
+        "consumer": "standalone_aura",
+        "method": "owner_login",
+        "documented_app_scope": false
+      },
+      "expect": {
+        "authorized": false,
+        "attempt": false
+      }
+    },
+    {
+      "id": "auth-public-not-admin",
+      "boundary": "authentication",
+      "context": {},
+      "input": {
+        "source": "PlayerDB",
+        "identity": {
+          "uuid": "12345678-1234-4234-8234-123456789abc",
+          "username": "Example"
+        }
+      },
+      "expect": {
+        "public_attribution": true,
+        "effective_administrative_identity": false,
+        "mint_precondition": false
+      }
+    },
+    {
+      "id": "auth-native-service",
+      "boundary": "authentication",
+      "context": {},
+      "input": {
+        "consumer": "DAN",
+        "mechanism": "supported_server_managed_service",
+        "typed_fields_only": true,
+        "same_authorized_runtime": true,
+        "fixture_proof_only": true
+      },
+      "expect": {
+        "candidate_route": true,
+        "credential_export": false,
+        "runtime_qualified": false
+      }
+    }
+  ]
+}

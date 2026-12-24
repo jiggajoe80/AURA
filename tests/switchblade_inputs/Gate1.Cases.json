@@ -1,0 +1,96 @@
+{
+  "format": "Switchblade.Gate1.cases/1",
+  "synthetic": true,
+  "cases": [
+    {
+      "id": "freshness",
+      "sample": {
+        "at": 0,
+        "population": 4,
+        "capacity": 20,
+        "generation": "g1"
+      },
+      "routine_slots": [
+        0,
+        60
+      ],
+      "consumers": 100,
+      "checks": [
+        {
+          "t": 20,
+          "population": 4,
+          "occupancy": 0.2
+        },
+        {
+          "t": 21,
+          "population": null,
+          "capacity": 20,
+          "occupancy": null
+        },
+        {
+          "t": 59,
+          "population": null,
+          "capacity": 20,
+          "occupancy": null
+        }
+      ],
+      "expected_requests_before_60": 1
+    },
+    {
+      "id": "stale_generation",
+      "sample_generation": "g1",
+      "render_generation": "g2",
+      "age_seconds": 1,
+      "expected": "withhold stale-generation fields"
+    },
+    {
+      "id": "global_echo",
+      "events": [
+        "human global message M",
+        "duplicate M",
+        "bridge echo M"
+      ],
+      "routes": [
+        "a",
+        "b"
+      ],
+      "expected_deliveries": {
+        "a": 1,
+        "b": 1
+      }
+    },
+    {
+      "id": "uncertain_admission",
+      "events": [
+        "reserve operation O",
+        "native write dispatched",
+        "reply lost",
+        "same interaction repeated"
+      ],
+      "expected": "no second dispatch; reconcile O and independently read effective state"
+    },
+    {
+      "id": "peer_loss",
+      "events": [
+        "native peer disconnects",
+        "owner requests legacy ping"
+      ],
+      "expected": "withdraw native capability; legacy diagnostic retains its independent path"
+    },
+    {
+      "id": "event_gap",
+      "sequence": [
+        10,
+        12
+      ],
+      "last_settled": 10,
+      "expected": "hold cursor, report gap, no stale chat backfill"
+    },
+    {
+      "id": "arena",
+      "world": "default.arena",
+      "sessions": 3,
+      "expected": "count three eligible sessions once; no fixed label acceptance assertion"
+    }
+  ]
+}

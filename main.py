@@ -104,6 +104,17 @@ class AuraBot(commands.Bot):
             await self.load_extension("cogs.hytale")
         except Exception:
             logger.warning("Optional Hytale extension failed to load.")
+        # The isolated construction host explicitly supplies fixture services.
+        if getattr(self, "switchblade_private_qualification", None) is not None:
+            try:
+                await self.load_extension("cogs.switchblade_qualification")
+            except Exception:
+                logger.warning("Optional private Switchblade qualification failed to load.")
+        elif getattr(self, "switchblade_candidate_services", None) is not None:
+            try:
+                await self.load_extension("cogs.switchblade_candidate")
+            except Exception:
+                logger.warning("Optional Switchblade candidate failed to load.")
 
     def reset_daily(self):
         today = datetime.utcnow().date()
