@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sqlite3
 from datetime import datetime, timedelta, timezone
 from time import monotonic
 from uuid import uuid4
@@ -60,7 +61,28 @@ class CandidateServices:
         op = request["operation"]
         if not self.enabled(op):
             raise PermissionError("Receiver capability withdrawn")
-        return await self.receiver.request(request)
+        generation = self.generation
+        withdrawal = getattr(self.receiver, "withdrawal", None)
+        reply = await self.receiver.request(request)
+        if op != "operation.status" and (self.generation != generation or not self.enabled(op)
+                or getattr(self.receiver, "withdrawal", None) != withdrawal):
+            raise PermissionError("Receiver capability changed while the request was in flight")
+        return reply
+
+    async def recover_status(self, operation_id, actor, guild, interaction, prefs):
+        uncertain = {"outcome": "uncertain", "prior_operation_id": operation_id}
+        if not self.enabled("operation.status") or not prefs["features"]["administration"]:
+            return uncertain
+        try:
+            reply = await restricted_request(
+                self.request, prefs, self.capabilities, self.generation, actor, guild, interaction,
+                "operation.status", {"operation_id": operation_id}, now=self.now(),
+            )
+        except (ValueError, OSError):
+            return uncertain
+        if reply.get("outcome") != "verified":
+            return uncertain
+        return dict(reply, prior_operation_id=operation_id)
 
     async def operation(self, *, key, actor, guild, interaction, name, inputs, prefs, confirm):
         # Mint the local reservation only after the caller, feature and shape check.
@@ -79,12 +101,7 @@ class CandidateServices:
                     raise ValueError("Operation unavailable or not confirmed")
                 operation_id,created = self.reservations.claim(reservation,name,inputs)
             if not created:
-                name,inputs = "operation.status",{"operation_id":operation_id}
-                if not self.enabled(name):
-                    return {"outcome":"uncertain","operation_id":operation_id}
-                reply = await restricted_request(self.request,prefs,self.capabilities,self.generation,
-                                                 actor,guild,interaction,name,inputs,now=self.now())
-                return dict(reply, prior_operation_id=operation_id)
+                return await self.recover_status(operation_id, actor, guild, interaction, prefs)
         return await restricted_request(self.request,prefs,self.capabilities,self.generation,
                                         actor,guild,interaction,name,inputs,operation_id,now=self.now())
 
@@ -136,10 +153,12 @@ class CandidateServices:
                         break
                     state = await self.consume_event(event,authenticated=stream.authenticated)
                     outcomes.append(state)
-                    if state in ("gap","invalid","unavailable","held_preferences"):
+                    if state in ("gap","invalid","unavailable","held_preferences","ack_unconfirmed"):
                         break
         except (TimeoutError,OSError):
             outcomes.append("interrupted")
+        except (ValueError,sqlite3.Error):
+            outcomes.append("invalid")
         finally:
             close=getattr(records,"aclose",None)
             if close:

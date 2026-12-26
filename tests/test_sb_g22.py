@@ -302,13 +302,15 @@ class DetachedQualification(unittest.IsolatedAsyncioTestCase):
                 store.close()
         send.assert_awaited_once()
 
-    async def test_candidate_cog_loads_only_when_supplied_and_stays_guild_local(self):
+    async def test_detached_candidate_cog_stays_guild_local_when_loaded_explicitly(self):
         import discord
         import main
         async with main.AuraBot() as bot:
             bot.switchblade_candidate_services=CandidateServices(self.pref,self.store)
             with patch.object(bot.settings,"refresh",AsyncMock()),patch.object(main.settings_refresh,"start"):
                 await bot.setup_hook()
+            self.assertIsNone(bot.get_cog("SwitchbladeCandidate"))
+            await bot.load_extension("cogs.switchblade_candidate")
             names={c.name for c in bot.tree.get_commands(guild=discord.Object(id=GUILD))}
             self.assertTrue({"sb-lookup","sb-community","sb-control","sb-operation","htll-ping","htll-status"}<=names)
             self.assertEqual(len(bot.tree.get_commands()),23)

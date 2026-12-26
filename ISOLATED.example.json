@@ -1,0 +1,37 @@
+{
+  "cursor": [
+    "replace-with-owner-relayed-epoch",
+    0
+  ],
+  "route_revision": 1,
+  "routes": {},
+  "preferences": {
+    "schema_version": 1,
+    "revision": 1,
+    "visibility": "private",
+    "features": {
+      "public_intelligence": false,
+      "extended_status": false,
+      "administration": false,
+      "announcements": false,
+      "discord_to_hytale": false,
+      "hytale_to_discord": false,
+      "activity_reporting": false,
+      "chat_enabled": false
+    },
+    "destinations": {
+      "chat_channels": [],
+      "activity": []
+    },
+    "worlds": [],
+    "reporting": {
+      "categories": [],
+      "population_thresholds": []
+    }
+  },
+  "events": false,
+  "native_chat": false,
+  "effects": false,
+  "private_channel": null,
+  "discord_delivery": false
+}

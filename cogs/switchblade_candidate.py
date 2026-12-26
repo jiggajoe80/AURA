@@ -154,11 +154,22 @@ def show_age(value, age):
 
 
 def format_operation(name, reply):
-    lines = [display(reply.get("outcome","unavailable"))]
+    if reply.get("prior_operation_id") and reply.get("outcome") == "verified":
+        lines = ["Operation status: " + display(reply["result"]["stage"])]
+    else:
+        lines = [display(reply.get("outcome","unavailable"))]
     oid = reply.get("operation_id") or reply.get("prior_operation_id")
     if oid:
         lines.append(f"Operation: {display(oid)}")
     row = reply.get("result")
+    if name == "player.resolve" and reply.get("outcome") == "unavailable":
+        error = reply.get("error")
+        code = error.get("code") if isinstance(error, dict) else None
+        if code == "IDENTITY_CONFLICT":
+            return "Ambiguous native identity. No target selected."
+        if code == "TARGET_NOT_FOUND":
+            return "Native identity unavailable. No verified online match."
+        return "Native identity unavailable. No verified result."
     if not isinstance(row,dict):
         return "\n".join(lines)
     if name=="player.inspect" and reply.get("outcome")=="verified":

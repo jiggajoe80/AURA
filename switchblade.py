@@ -131,6 +131,10 @@ class SharedSnapshot:
         self.next_slot = float("-inf")
         self.value = None
 
+    def invalidate(self):
+        self.value = None
+        self.next_slot = float("-inf")
+
     async def get(self):
         async with self.lock:
             if self.clock() >= self.next_slot:
@@ -283,6 +287,8 @@ def identity_result(result, lookup, observed, now):
 async def restricted_request(send_once, prefs, caps, generation, actor, guild, interaction, op, inputs, operation_id=None, *, now=None):
     owner(actor, guild)
     feature = "announcements" if op == "announcement.send" else "administration"
+    if not isinstance(op, str) or not isinstance(inputs, dict):
+        raise ValueError("Invalid operation")
     if not prefs["features"][feature] or not available(caps, op, generation):
         raise ValueError("Capability unavailable")
     keys = SHAPES.get(op)
@@ -337,11 +343,23 @@ async def restricted_request(send_once, prefs, caps, generation, actor, guild, i
             raise ValueError("Uncorrelated response time")
         if (write and reply.get("operation_id") != operation_id) or (not write and "operation_id" in reply):
             raise ValueError("Uncorrelated operation")
+        if op == "operation.status" and reply["outcome"] == "verified":
+            status = reply["result"]
+            if (status.get("evidence_ref", inputs["operation_id"]) != inputs["operation_id"]
+                    or not isinstance(status.get("stage"), str)):
+                raise ValueError("Uncorrelated operation status")
         if op == "player.inspect" and reply["outcome"] == "verified":
             inspection_result(reply["result"], max(now,observed), target=inputs["target_uuid"],
                               generation=generation, requested_intent=inputs.get("intended_operation"))
-        if op=="player.resolve" and reply["outcome"]=="verified":
-            identity_result(reply["result"],inputs,observed,now)
+        if op == "player.resolve":
+            if reply["outcome"] == "verified":
+                identity_result(reply["result"], inputs, observed, now)
+            elif reply["outcome"] == "unavailable" and reply["result"] is None:
+                error = reply["error"]
+                if not isinstance(error, dict) or error.get("code") not in ("TARGET_NOT_FOUND", "IDENTITY_CONFLICT"):
+                    raise ValueError("Unqualified identity failure")
+            else:
+                raise ValueError("Unexpected identity outcome")
         return reply
     except (TimeoutError, OSError, ValueError):
         return {"outcome": "uncertain" if write else "unavailable", "operation_id": operation_id}
@@ -423,7 +441,8 @@ def delivery_routes(event, prefs, *, generation, epoch, settled, now):
     return "eligible" if ok else "suppressed", list(prefs["destinations"][key]) if ok else []
 
 
-async def deliver_event(event, preferences, journal, publish, *, generation, now, authenticated=False):
+async def deliver_event(event, preferences, journal, publish, *, generation, now, authenticated=False,
+                        route_plan=None, route_revision=None, targets=None, on_valid=None):
     """Journal is an injected 04-owned contract, contacted only on a verified stream."""
     if not authenticated:
         return "invalid"
@@ -439,28 +458,38 @@ async def deliver_event(event, preferences, journal, publish, *, generation, now
         return await journal.replay_status(event)
     if state in ("gap","invalid"):
         return state
+    if on_valid is not None and state != "expired":
+        on_valid()
     payload = event["payload"]
     if event["type"] == "chat.global":
         body = f"{payload['display_name']}: {payload['text']}"
     else:
         body = " · ".join(str(v) for v in (event["type"],payload.get("display_name"),payload.get("world")) if v)
+    if route_plan is None:
+        destinations = await journal.destinations(event, routes, doc["revision"])
+    else:
+        destinations = await journal.destinations(event, sorted(route_plan), route_revision, wire_plan=route_plan)
     outcomes = {}
-    for route in await journal.destinations(event, routes, doc["revision"]):
+    for route in destinations:
         try:
             fresh = preferences.read()
-            _, active = delivery_routes(event, fresh,generation=current_generation(),epoch=epoch,settled=cursor,now=time_now())
+            fresh_state, active = delivery_routes(event, fresh,generation=current_generation(),epoch=epoch,settled=cursor,now=time_now())
         except PreferencesUnavailable:
+            fresh_state = "held_preferences"
             active = []
         previous = await journal.reserve_delivery(event, route)
         if previous:
             outcomes[route] = previous
             continue
-        if route not in active:
-            await journal.finish_delivery(event, route, "suppressed")
-            outcomes[route] = "suppressed"
+        target = route if targets is None else targets.get(route)
+        upstream = "eligible" if route_plan is None else route_plan[route]
+        if upstream != "eligible" or fresh_state == "expired" or target not in active:
+            terminal = upstream if upstream != "eligible" else "expired" if fresh_state == "expired" else "suppressed"
+            await journal.finish_delivery(event, route, terminal)
+            outcomes[route] = terminal
             continue
         try:
-            await asyncio.wait_for(publish(route, body[:1900], mentions=False), 5)
+            await asyncio.wait_for(publish(target, body[:1900], mentions=False), 5)
             disposition = "delivered"
         except (TimeoutError, OSError):
             disposition = "uncertain"

@@ -142,7 +142,7 @@ class HttpsTransport:
     def __init__(self, target: Target):
         self._target = target
 
-    async def exchange(self, request: Request) -> WireResponse:
+    async def exchange(self, request: Request, *, route_outcomes: str | None = None) -> WireResponse:
         # Request-scoped sessions avoid networking and resource allocation on startup.
         timeout = aiohttp.ClientTimeout(total=REQUEST_TIMEOUT_SECONDS)
         headers = {
@@ -150,6 +150,8 @@ class HttpsTransport:
             "Accept": "application/json",
             "Accept-Encoding": "identity",
         }
+        if route_outcomes is not None:
+            headers["X-HTLL-Route-Outcomes"] = route_outcomes
         async with aiohttp.ClientSession(
             timeout=timeout, trust_env=False, auto_decompress=False,
         ) as session:

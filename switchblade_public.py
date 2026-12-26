@@ -19,7 +19,7 @@ FIELDS = {
     "PlayerDB": {"username", "uuid"},
     "HyTags": {"username", "uuid", "badges", "history", "appearance_history", "availability", "social"},
     "Hyvatar": {"headshot", "body", "viewer", "cape", "cosmetics", "preview"},
-    "HytaleONE": {"servers"},
+    "HytaleONE": {"servers", "page"},
 }
 HOSTS = {"PlayerDB": "playerdb.co", "Hyvatar": "hyvatar.io", "HytaleONE": "hytale.one"}
 COSMETIC_PATH = "/render/cosmetic/cape/Cape_Forest_Guardian.Green.Neck_Piece"
@@ -63,12 +63,12 @@ class PublicResponse:
 
 
 class PublicHTTPS:
-    """Explicit host-owned public GET port. Never opened by ordinary startup."""
+    """Fixed-route public GET port opened only for an eligible lookup."""
     async def __aenter__(self):
         import aiohttp
         self.session = aiohttp.ClientSession(
             cookie_jar=aiohttp.DummyCookieJar(), trust_env=False, auto_decompress=False,
-            timeout=aiohttp.ClientTimeout(total=5),
+            timeout=aiohttp.ClientTimeout(total=5, connect=2, sock_read=3),
             headers={"User-Agent":"TheLeftLair-Switchblade/2 (community public lookups)",
                      "Accept-Encoding":"identity"},
         )
@@ -98,6 +98,11 @@ class PublicHTTPS:
                 return PublicResponse(response.status,headers,bytes(body))
         except ClientError as error:
             raise OSError("Public provider request failed") from error
+
+
+async def public_get(url, cap):
+    async with PublicHTTPS() as transport:
+        return await transport(url, cap)
 
 
 class Throttled(ValueError):
@@ -214,6 +219,13 @@ class PublicAdapter:
         rows = doc["servers"]
         if not isinstance(rows, list) or len(rows) > 5:
             raise ValueError("Unexpected directory page")
+        pagination = doc.get("pagination")
+        if pagination is not None:
+            requested_page = int(parse_qs(urlsplit(url).query).get("page", ["1"])[0])
+            if (not isinstance(pagination, dict) or type(pagination.get("page")) is not int
+                    or pagination["page"] != requested_page or type(pagination.get("hasMore")) is not bool):
+                raise ValueError("Directory page mismatch")
+            result["page"] = f"{requested_page} · " + ("more available" if pagination["hasMore"] else "last page")
         items = []
         for row in rows:
             name, count = row["name"], row["playersOnline"]
@@ -309,3 +321,14 @@ class PublicIntelligence:
             return name != "HytaleONE" and (visual is None or name != "Hyvatar")
 
         return await asyncio.gather(*(read(k,v) for k,v in self.providers.items() if selected(k)))
+
+
+def bind_public_lookup(bot, names):
+    # Qualification and community surfaces share the same provider budget.
+    adapters = getattr(bot, "switchblade_public_adapters", None)
+    if adapters is None:
+        adapters = bot.switchblade_public_adapters = {}
+    for name in names:
+        if name not in adapters:
+            adapters[name] = PublicAdapter(name, public_get)
+    return PublicIntelligence({name: adapters[name] for name in names})

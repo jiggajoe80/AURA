@@ -29,7 +29,7 @@ def valid_id(value):
 
 
 def validate(doc):
-    if (not isinstance(doc, dict) or set(doc) != {"schema_version", "guilds"}
+    if (not isinstance(doc, dict) or set(doc) - {"switchblade_public"} != {"schema_version", "guilds"}
             or type(doc["schema_version"]) is not int or doc["schema_version"] != 1
             or not isinstance(doc["guilds"], dict)):
         raise SettingsError("Invalid settings schema")
@@ -53,6 +53,20 @@ def validate(doc):
             if row[key] is not None and (not valid_id(row[key]) or row[key] in ids):
                 raise SettingsError("Invalid audit channel")
     return doc
+
+
+def lookup_preferences(doc, guild_id):
+    record = doc.get("switchblade_public", {})
+    if not isinstance(record, dict):
+        raise SettingsError("Invalid Switchblade settings")
+    if str(guild_id) not in record:
+        return {"revision": 0, "enabled": False, "visibility": "public"}
+    row = record[str(guild_id)]
+    if (not isinstance(row, dict) or set(row) != {"revision", "enabled", "visibility"}
+            or type(row["revision"]) is not int or row["revision"] < 1
+            or type(row["enabled"]) is not bool or row["visibility"] not in ("public", "private")):
+        raise SettingsError("Invalid Switchblade settings")
+    return copy.deepcopy(row)
 
 
 class Settings:
@@ -126,12 +140,37 @@ class Settings:
 
     async def update(self, guild_id, change):
         gid = str(guild_id)
+        def edit(candidate):
+            change(candidate["guilds"].setdefault(gid, copy.deepcopy(DEFAULT)))
+
+        await self._update(edit, lambda doc: doc["guilds"].get(gid))
+
+    def public_lookup(self, guild_id):
+        if not self.available():
+            raise SettingsError("Switchblade settings unavailable")
+        return lookup_preferences(self.doc, guild_id)
+
+    async def update_public_lookup(self, guild_id, revision, enabled, visibility):
+        if type(revision) is not int or type(enabled) is not bool or visibility not in ("public", "private"):
+            raise SettingsError("Invalid Switchblade change")
+
+        def edit(candidate):
+            prior = lookup_preferences(candidate, guild_id)
+            if prior["revision"] != revision:
+                raise SettingsError("Switchblade settings conflict")
+            if (prior["enabled"], prior["visibility"]) != (enabled, visibility):
+                candidate.setdefault("switchblade_public", {})[str(guild_id)] = {
+                    "revision": revision + 1, "enabled": enabled, "visibility": visibility,
+                }
+
+        await self._update(edit, lambda doc: lookup_preferences(doc, guild_id))
+
+    async def _update(self, edit, project):
         async with self.lock:
             for attempt in range(2):
                 current, sha = await self.read()
                 candidate = copy.deepcopy(current)
-                row = candidate["guilds"].setdefault(gid, copy.deepcopy(DEFAULT))
-                change(row)
+                edit(candidate)
                 validate(candidate)
                 if candidate == current:
                     return
@@ -143,7 +182,7 @@ class Settings:
                     status = None
                 if status in (None, 200) or (status is not None and status >= 500):
                     observed, _ = await self.read()
-                    if observed["guilds"].get(gid) == row:
+                    if project(observed) == project(candidate):
                         return
                     raise SettingsError("Settings write could not be confirmed")
                 if status != 409 or attempt:
