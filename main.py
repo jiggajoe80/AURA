@@ -125,6 +125,11 @@ class AuraBot(commands.Bot):
                 if (not config_path and os.getenv("AURA_SWITCHBLADE_BRIDGE3_PRIVATE_CHANNEL")
                         and set(binding.targets) == {"observe"}):
                     try:
+                        if os.getenv("HTLL_B1"):
+                            try:
+                                await self.load_extension("cogs.htll_chat")
+                            except Exception:
+                                logger.warning("Optional HTLL chat unavailable.")
                         await self.load_extension("cogs.switchblade_census")
                         await self.load_extension("cogs.switchblade_reads")
                     except commands.ExtensionError:
@@ -155,6 +160,9 @@ class AuraBot(commands.Bot):
             logger.warning("Isolated Switchblade runtime held after discovery failure.")
 
     async def close(self):
+        chat = self.get_cog("Chat")
+        if chat is not None:
+            await chat.shutdown()
         runtime = getattr(self, "switchblade_runtime", None)
         application = getattr(self, "switchblade_application", None)
         try:
