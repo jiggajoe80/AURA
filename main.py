@@ -126,6 +126,7 @@ class AuraBot(commands.Bot):
                         and set(binding.targets) == {"observe"}):
                     try:
                         await self.load_extension("cogs.switchblade_census")
+                        await self.load_extension("cogs.switchblade_reads")
                     except commands.ExtensionError:
                         logger.warning("Private census held at startup.")
                 if config_path:

@@ -35,7 +35,7 @@ async def read_census(runtime):
                      snapshot["request_id"], population["generation"],
                      population["observed_at"], population["value"])
             return (f"Connected players: {population['value']}\n"
-                    f"All worlds Â· {population['observed_at']}\n"
+                    f"All worlds | <t:{int(wire_instant(population['observed_at']).timestamp())}:T>\n"
                     "Roster, capacity and occupancy unknown.")
     except (OSError, ValueError, KeyError, TypeError):
         runtime.port.withdraw()
