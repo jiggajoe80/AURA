@@ -128,6 +128,11 @@ class AuraBot(commands.Bot):
                         if os.getenv("HTLL_B1"):
                             try:
                                 await self.load_extension("cogs.htll_chat")
+                                if os.getenv("HTLL_B2"):
+                                    try:
+                                        await self.load_extension("cogs.htll_admin")
+                                    except Exception:
+                                        logger.warning("Optional HTLL administration unavailable.")
                             except Exception:
                                 logger.warning("Optional HTLL chat unavailable.")
                         await self.load_extension("cogs.switchblade_census")

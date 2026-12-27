@@ -26,7 +26,7 @@ def signature(command):
 
 async def register(bot,group):
     app=bot.application_id
-    check(app and group.name=="htll-chat" and not bot.tree.get_command(group.name))
+    check(app and group.name in ("htll-chat","htll-admin","htll-events") and not bot.tree.get_command(group.name))
     definition=group.to_dict(bot.tree)
     payload={k:definition[k] for k in ("name","type","description","options","nsfw")}
     check(str(definition["default_member_permissions"])=="0")
@@ -40,7 +40,7 @@ async def register(bot,group):
         rows=await existing()
     check(len(rows)==1 and rows[0]["application_id"]==str(app) and
           rows[0].get("guild_id")==str(GUILD) and signature(rows[0])==signature(payload))
-    log.info("Verified protected HTLL chat command id=%s",rows[0]["id"])
+    log.info("Verified protected %s command id=%s",group.name,rows[0]["id"])
 
 def text_channel(c):
     return isinstance(c,discord.TextChannel) and c.guild.id==GUILD and c.type==discord.ChannelType.text
@@ -55,7 +55,11 @@ async def publish_once(link,channel,event,expiry):
     payload=event["payload"]
     def escape(text):
         return discord.utils.escape_markdown(text.replace("@","＠").replace("<","‹").replace(">","›"))
-    content=f"**[Hytale] {escape(payload['display_name'])}** · {escape(payload['text'])}"
+    if event["type"]=="chat.global":
+        content=f"**[Hytale] {escape(payload['display_name'])}** · {escape(payload['text'])}"
+    else:
+        from cogs.htll_admin import event_message
+        content=event_message(event,escape)
     nonce=hashlib.sha256(f"{event['event_id']}/{channel.id}".encode()).hexdigest()[:24]
     if len(content)>2000:return "suppressed"
     url=Route("POST","/channels/{channel_id}/messages",channel_id=channel.id).url

@@ -24,6 +24,9 @@ def validate(s):
           all(re.fullmatch("[1-9][0-9]{0,19}",i) and int(i)<2**64 for i in ids))
     return s
 
+WRITES={"smp.admit","group.member.add","group.member.remove","whitelist.member.add","whitelist.member.remove","account.ban"}
+B2={**dict.fromkeys(WRITES,"admin"),**dict.fromkeys(("b2.discovery","player.resolve","player.inspect","whitelist.inspect","group.describe"),"inspect"),
+    "b2.configure":"configure","b2.routes":"delivery","operation.status":"status","b2.runtime":"telemetry"}
 class Link:
     def __init__(self,env):
         b=strict_json(env["HTLL_B1"].encode())
@@ -39,6 +42,16 @@ class Link:
         for token in self.tokens.values():
             check(re.fullmatch("[a-f0-9]{96}",token) and Target.from_values(self.url,token)
                   and token not in (env.get(PREFIX+"_OBSERVE_TOKEN"),env.get("AURA_HYTALE_BRIDGE_TOKEN")))
+        self.b2={}
+        if env.get("HTLL_B2"):
+            try:
+                secrets=strict_json(env["HTLL_B2"].encode())
+                check(set(secrets)==set(B2.values()) and len(set(secrets.values()))==len(secrets))
+                for value in secrets.values():
+                    check(re.fullmatch("[a-f0-9]{96}",value) and value not in self.tokens.values()
+                        and value not in (env.get(PREFIX+"_OBSERVE_TOKEN"),env.get("AURA_HYTALE_BRIDGE_TOKEN")))
+                self.b2=secrets
+            except Exception:pass
         self.session=None
         self.cursor=None
         self.opened=time.time()
@@ -50,12 +63,15 @@ class Link:
     async def close(self):
         if self.session:await self.session.close()
     def headers(self,scope):
-        return {"Authorization":"Bearer "+self.tokens[scope],"Accept-Encoding":"identity"}
-    async def request(self,op,inputs,*,interaction=None,revision=None,generation=None,outcomes=None):
+        return {"Authorization":"Bearer "+(self.b2 if scope in self.b2 else self.tokens)[scope],"Accept-Encoding":"identity"}
+    async def request(self,op,inputs,*,interaction=None,revision=None,generation=None,outcomes=None,oid=None):
         start=time.time()
         q=dict(protocol_version=3,operation=op,request_id=uid(),issued_at=utc(start),
                expires_at=utc(start+7),inputs=inputs)
-        h=self.headers(SCOPES[op])
+        h=self.headers(B2[op] if op in B2 else SCOPES[op])
+        if op in WRITES:
+            check(oid and str(uuid.UUID(oid))==oid)
+            q["operation_id"]=oid
         if interaction is not None:
             q["actor"]=dict(user_id=str(self.owner),guild_id=str(self.guild),interaction_id=str(interaction))
         if op in ("chat.send","announcement.send"):
@@ -76,6 +92,12 @@ class Link:
         check(set(doc)==set(expected)|{"observed_at","result","error","outcome"} and
               all(doc[k]==v for k,v in expected.items()) and
               start-5<=wire_instant(doc["observed_at"]).timestamp()<=time.time()+5 and time.time()<start+7)
+        if op in B2:
+            if doc["outcome"]=="rejected":raise ValueError(doc["error"]["code"])
+            check(type(doc["result"]) is dict and doc["outcome"] in ("verified","already_satisfied","partial","uncertain"))
+            if op in WRITES:
+                check(doc["result"]["operation_id"]==oid and doc["result"]["stage"]==doc["outcome"])
+            return doc["result"]
         if "operation_id" in q:
             if doc["outcome"]=="accepted" and doc["result"]=={"accepted":True} and doc["error"] is None:
                 return "accepted"
@@ -117,31 +139,39 @@ class Link:
     async def settle(self,frame,publish):
         e,plan=frame["event"],frame["routes"]
         ep,last=self.cursor
-        check(e["epoch"]==ep and e["sequence"]==last+1 and e["type"]=="chat.global"
+        check(e["epoch"]==ep and e["sequence"]==last+1 and (e["type"]=="chat.global" or bool(self.b2))
               and type(plan) is dict and 0<len(plan)<=16 and type(frame["route_revision"]) is int)
         state=await self.state()
         s=state["settings"]
         check((state["epoch"],state["sequence"])==(ep,last))
-        mode,ids=delivery_routes(e,dict(features=s["features"],destinations=s),
-            generation=e["game_generation"],epoch=ep,settled=last,now=datetime.now(timezone.utc))
-        check(mode in ("eligible","suppressed","expired") and e["payload"]["message_id"]==e["event_id"])
-        routes={route(i):int(i) for i in ids}
+        chat=e["type"]=="chat.global"
+        if chat:
+            mode,ids=delivery_routes(e,dict(features=s["features"],destinations=s),
+                generation=e["game_generation"],epoch=ep,settled=last,now=datetime.now(timezone.utc))
+            check(mode in ("eligible","suppressed","expired") and e["payload"]["message_id"]==e["event_id"])
+            routes={route(i):int(i) for i in ids}
+        else:
+            check(e["audience"]=="tll_activity")
+            s=await self.request("b2.routes",{})
+            cid=s["routes"].get(e["type"])
+            mode="eligible" if cid else "suppressed"
+            routes={hashlib.sha256(f"activity/{e['type']}/{cid}".encode()).hexdigest()[:32]:int(cid)} if cid else {}
         expiry=wire_instant(e["expires_at"]).timestamp()
         at=wire_instant(e["occurred_at"]).timestamp()
-        check(0<expiry-at<=30.001)
+        check(0<expiry-at<=(30.001 if chat else 60.001))
         async def one(key,status):
             check(status in ("eligible","suppressed","expired","uncertain"))
             if status!="eligible":return status
             if expiry<=time.time() or at<self.opened:return "expired"
             if (mode!="eligible" or key not in routes or s["revision"]!=frame["route_revision"] or
-                    state["game_generation"]!=e["game_generation"]):return "suppressed"
+                    e["game_generation"] not in (None,state["game_generation"])):return "suppressed"
             try:
                 return await publish(routes[key],e,expiry)
             except Exception:return "uncertain"
         values=await asyncio.gather(*(one(k,v) for k,v in plan.items()))
         outcomes=dict(zip(plan,values))
         disposition=next(x for x in ("uncertain","delivered","expired","suppressed") if x in values)
-        ack=dict(epoch=ep,sequence=last+1,event_id=e["event_id"],destination="chat",disposition=disposition)
+        ack=dict(epoch=ep,sequence=last+1,event_id=e["event_id"],destination="chat" if chat else "activity",disposition=disposition)
         proof=await self.request("events.ack",ack,outcomes=outcomes)
         check(proof["sequence"]==last+1 and proof["epoch"]==ep and proof["disposition"] in (disposition,"duplicate"))
         self.cursor=[ep,last+1]

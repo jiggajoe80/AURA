@@ -17,7 +17,23 @@ from switchblade_host import PREFIX
 log = logging.getLogger("Aura.census")
 
 
-async def read_census(runtime):
+async def read_census(runtime,bot=None):
+    chat=bot and bot.get_cog("Chat")
+    if chat and getattr(chat.link,"b2",None):
+        try:
+            info=await chat.link.request("b2.runtime",{})
+            age=(datetime.now(timezone.utc)-wire_instant(info["at"])).total_seconds()
+            if not -1<=age<=15:raise ValueError()
+            lines=[f"Connected players: {info['count']}  |  Capacity: {info['capacity'] or 'Unknown'}",
+                f"All worlds | <t:{int(wire_instant(info['at']).timestamp())}:T>"]
+            if info["occupancy"] is not None:lines.append(f"Occupancy: {info['occupancy']}%")
+            if info["worlds"] is None:lines.append("World breakdown unavailable.")
+            else:
+                for row in info["worlds"].values():
+                    lines.append(f"{row['role'].title()}: {row['count']} (including {row['spectators']} spectators)")
+            lines.append(f"Gameplay: {info['readiness']}  |  TPS: {info['tps'] if info['tps'] is not None else 'Unknown'}")
+            return "\n".join(lines)[:1750]
+        except Exception:pass
     try:
         async with asyncio.timeout(11):
             capabilities = await runtime.start()
@@ -127,7 +143,7 @@ class PrivateCensus(commands.Cog):
                 return
             private = row["visibility"] == "private"
             await interaction.response.defer(ephemeral=private)
-            result = await read_census(self.bot.switchblade_runtime)
+            result = await read_census(self.bot.switchblade_runtime,self.bot)
             if self.preference() != row:
                 result = "Settings changed. Census withheld."
             await interaction.followup.send(result, ephemeral=private, allowed_mentions=discord.AllowedMentions.none())

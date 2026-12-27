@@ -128,7 +128,7 @@ async def diagnostics(bot):
 
 async def census(bot):
     from cogs.switchblade_census import read_census
-    return card("Hytale • All worlds", await read_census(bot.switchblade_runtime))
+    return card("Hytale • All worlds", await read_census(bot.switchblade_runtime,bot))
 
 
 class OwnerReads(commands.Cog):
