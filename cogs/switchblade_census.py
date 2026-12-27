@@ -2,13 +2,15 @@
 import asyncio
 import logging
 import os
+from typing import Literal
+from guild_settings import SettingsError
 from datetime import datetime, timezone
 
 import discord
 from discord import app_commands
 from discord.ext import commands
 
-from cogs.switchblade_qualification import publish_guild_command, verified_private_channel
+from cogs.switchblade_qualification import publish_guild_command
 from switchblade import GUILD, OWNER, wire_instant
 from switchblade_host import PREFIX
 
@@ -33,7 +35,7 @@ async def read_census(runtime):
                      snapshot["request_id"], population["generation"],
                      population["observed_at"], population["value"])
             return (f"Connected players: {population['value']}\n"
-                    f"All worlds · {population['observed_at']}\n"
+                    f"All worlds Â· {population['observed_at']}\n"
                     "Roster, capacity and occupancy unknown.")
     except (OSError, ValueError, KeyError, TypeError):
         runtime.port.withdraw()
@@ -45,12 +47,52 @@ class PrivateCensus(commands.Cog):
     def __init__(self, bot, channel):
         self.bot = bot
         self.channel = channel
+        self.visibility_hold = False
+        self.toggle_ready = False
         self.attempted = False
         self.published = False
         self.lock = asyncio.Lock()
 
     def allowed(self):
-        return verified_private_channel(self.bot, self.channel)
+        # Registration grants no data access. The callback checks the exact interaction.
+        return 0 < self.channel < 2**64
+
+    def preference(self):
+        if self.visibility_hold:
+            return None
+        try:
+            return self.bot.settings.public_lookup(GUILD)
+        except SettingsError:
+            return None
+
+    def authorized(self, interaction):
+        return (interaction.user.id, interaction.guild_id, interaction.channel_id) == (OWNER, GUILD, self.channel)
+
+    @app_commands.command(name="sb-visibility", description="Check or set the default audience for Switchblade replies")
+    @app_commands.default_permissions()
+    @app_commands.guild_only()
+    async def visibility(self, interaction: discord.Interaction, mode: Literal["public", "private"] | None = None):
+        if not self.toggle_ready or not self.authorized(interaction) or self.lock.locked():
+            await interaction.response.send_message("Visibility control unavailable here or busy.", ephemeral=True)
+            return
+        async with self.lock:
+            await interaction.response.defer(ephemeral=True)
+            try:
+                if self.visibility_hold:
+                    async with self.bot.settings.lock:
+                        await self.bot.settings.read()
+                    self.visibility_hold = False
+                row = self.bot.settings.public_lookup(GUILD)
+                if mode is not None:
+                    await self.bot.settings.update_public_lookup(GUILD, row["revision"], row["enabled"], mode)
+                    row = self.bot.settings.public_lookup(GUILD)
+                    if row["visibility"] != mode:
+                        raise SettingsError("Unconfirmed")
+                result = "Switchblade replies: " + row["visibility"] + "."
+            except SettingsError:
+                self.visibility_hold = True
+                result = "Visibility unavailable. Check the saved setting again before requesting a result."
+            await interaction.followup.send(result, ephemeral=True)
 
     @commands.Cog.listener("on_ready")
     async def ready(self):
@@ -59,29 +101,41 @@ class PrivateCensus(commands.Cog):
         self.attempted = True
         async with self.lock:
             await read_census(self.bot.switchblade_runtime)
+        log.info("Switchblade reply mode=%s", (self.preference() or {}).get("visibility", "unavailable"))
+        try:
+            self.toggle_ready = await publish_guild_command(self.bot, self.visibility, self.allowed)
+            log.info("sb-visibility verified=%s", self.toggle_ready)
+        except (discord.HTTPException, KeyError, TypeError, ValueError, TimeoutError):
+            log.warning("Visibility control held")
         try:
             self.published = await publish_guild_command(self.bot, self.population, self.allowed)
             log.info("Private census command verified=%s", self.published)
         except (discord.HTTPException, KeyError, TypeError, ValueError, TimeoutError):
             log.warning("Private census command held")
 
-    @app_commands.command(name="sb-community", description="Check current Hytale population privately")
+    @app_commands.command(name="sb-community", description="Check the current Hytale player count")
     @app_commands.default_permissions()
     @app_commands.guild_only()
     async def population(self, interaction: discord.Interaction):
-        if (not self.published or (interaction.user.id, interaction.guild_id, interaction.channel_id)
-                != (OWNER, GUILD, self.channel) or not self.allowed() or self.lock.locked()):
-            await interaction.response.send_message("Census unavailable here.", ephemeral=True)
+        if not self.published or not self.authorized(interaction) or self.lock.locked():
+            await interaction.response.send_message("Census unavailable here or busy.", ephemeral=True)
             return
-        await interaction.response.defer(ephemeral=True)
         async with self.lock:
+            row = self.preference()
+            if row is None:
+                await interaction.response.send_message("Visibility unavailable. Census withheld.", ephemeral=True)
+                return
+            private = row["visibility"] == "private"
+            await interaction.response.defer(ephemeral=private)
             result = await read_census(self.bot.switchblade_runtime)
-        if self.allowed():
-            await interaction.followup.send(result, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+            if self.preference() != row:
+                result = "Settings changed. Census withheld."
+            await interaction.followup.send(result, ephemeral=private, allowed_mentions=discord.AllowedMentions.none())
 
 
 async def setup(bot):
     channel = int(os.environ[PREFIX + "_PRIVATE_CHANNEL"])
     cog = PrivateCensus(bot, channel)
     app_commands.guilds(GUILD)(cog.population)
+    app_commands.guilds(GUILD)(cog.visibility)
     await bot.add_cog(cog)

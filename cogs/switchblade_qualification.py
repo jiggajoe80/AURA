@@ -109,8 +109,12 @@ class PrivateQualification(commands.Cog):
         self.published = False
         self.publication_attempted = False
 
+    def integrated(self):
+        cog = self.bot.get_cog("PrivateCensus")
+        return cog if cog is not None and cog.channel == self.channel_id else None
+
     def private_channel(self):
-        return verified_private_channel(self.bot, self.channel_id)
+        return self.integrated() is not None or verified_private_channel(self.bot, self.channel_id)
 
     @commands.Cog.listener("on_ready")
     async def publish_command(self):
@@ -119,10 +123,11 @@ class PrivateQualification(commands.Cog):
         self.publication_attempted = True
         try:
             self.published = await publish_guild_command(self.bot, self.qualify, self.private_channel)
+            logger.info("sb-qualify verified=%s", self.published)
         except (discord.HTTPException, KeyError, TypeError, ValueError, TimeoutError):
             logger.warning("Private Switchblade command held. Verify the guild registry before retrying.")
 
-    @app_commands.command(name="sb-qualify",description="Private owner-only Switchblade Release A check")
+    @app_commands.command(name="sb-qualify",description="Owner only · Look up public Hytale information")
     @app_commands.default_permissions()
     @app_commands.guild_only()
     async def qualify(self, interaction: discord.Interaction, query: str, directory: bool=False,
@@ -131,15 +136,31 @@ class PrivateQualification(commands.Cog):
                 or not self.published or not self.private_channel() or (directory and view is not None)):
             await interaction.response.send_message("Qualification unavailable here.",ephemeral=True)
             return
-        await interaction.response.defer(ephemeral=True)
+        integrated = self.integrated()
+        if integrated is not None:
+            if integrated.lock.locked():
+                await interaction.response.send_message("Switchblade is busy.", ephemeral=True)
+                return
+            async with integrated.lock:
+                row = integrated.preference()
+                if row is None:
+                    await interaction.response.send_message("Visibility unavailable. Lookup withheld.", ephemeral=True)
+                    return
+                await self.lookup(interaction, query, directory, view, page, tag, row, integrated)
+        else:
+            await self.lookup(interaction, query, directory, view, page, tag, None, None)
+
+    async def lookup(self, interaction, query, directory, view, page, tag, row, integrated):
+        private = row is None or row["visibility"] == "private"
+        await interaction.response.defer(ephemeral=private)
         try:
             rows=await self.public.lookup(query,directory=directory,visual=view is not None,view=view,page=page,tag=tag)
         except (OSError,ValueError,TypeError):
             rows=[]
-        if not self.private_channel():
+        if not self.private_channel() or (integrated and integrated.preference() != row):
             rows=[]
         await interaction.followup.send(embed=lookup_embed(rows,directory=directory,visual=view is not None),
-                                        ephemeral=True,allowed_mentions=discord.AllowedMentions.none())
+                                        ephemeral=private,allowed_mentions=discord.AllowedMentions.none())
 
 
 async def setup(bot):
