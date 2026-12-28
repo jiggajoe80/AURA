@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from unittest.mock import AsyncMock, Mock, patch
 
 import discord
+import legacy_host
 from cogs.switchblade_census import read_census
 from switchblade import GUILD
 from switchblade_host import PREFIX
@@ -11,7 +12,7 @@ from test_sb05 import startup, CHANNEL
 
 class CensusTests(unittest.IsolatedAsyncioTestCase):
     async def test_private_only(self):
-        import main
+        import legacy_host as main
         env = {PREFIX: "isolated", PREFIX+"_SOURCES": "Universe.getPlayerCount",
                PREFIX+"_URL": "https://fixture.invalid:18444/htll/v3",
                PREFIX+"_OBSERVE_TOKEN": "z"*48, PREFIX+"_RECEIVER_REVISION": "rx",

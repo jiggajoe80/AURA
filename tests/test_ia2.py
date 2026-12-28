@@ -161,7 +161,7 @@ class MatchedApp(IsolatedAsyncioTestCase):
         self.assertIsNone((await self.population())["population"])
 
     async def test_normal_bot_private_census_and_identity(self):
-        import main
+        import legacy_host as main
         async with main.AuraBot() as bot:
             await startup(bot, self.env)
             await bot.start_isolated_switchblade()

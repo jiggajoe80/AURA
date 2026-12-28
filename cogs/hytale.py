@@ -20,8 +20,7 @@ from htll_dashboard import render_dashboard, render_ping
 
 
 VERSION = "0.2.2"
-OWNER_ID = 269630700058050562
-TLL_GUILD_ID = 1270856120377802793
+from switchblade import OWNER as OWNER_ID, GUILD as TLL_GUILD_ID
 GUILD_SYNC_TIMEOUT_SECONDS = 15.0
 logger = logging.getLogger(__name__)
 
@@ -95,6 +94,9 @@ class Hytale(commands.Cog):
             return None
 
     async def _diagnose(self, interaction: discord.Interaction, operation: Operation) -> None:
+        product = vars(self._bot).get("htll_product")
+        if product is not None:
+            return await product.run(interaction, "ping" if operation is Operation.PING else "status")
         if interaction.user.id != OWNER_ID or interaction.guild_id != TLL_GUILD_ID:
             await interaction.response.send_message("Access denied.", ephemeral=True)
             return
@@ -126,6 +128,8 @@ class Hytale(commands.Cog):
     async def sync_commands(self) -> None:
         """Reconcile only HTLL commands once per process."""
         config = self._config
+        if vars(self._bot).get("htll_product") is not None:
+            return
         if self._sync_attempted or not config.publish_commands:
             return
         self._sync_attempted = True

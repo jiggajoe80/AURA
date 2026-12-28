@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
+import legacy_host
 from cogs.switchblade_candidate import SwitchbladeCandidate
 from switchblade import GUILD, OWNER, Preferences, as_wire_utc, community, delivery_routes, instant, restricted_request
 from switchblade_fixture import FixtureJournal

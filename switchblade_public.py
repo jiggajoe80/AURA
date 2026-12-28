@@ -21,7 +21,11 @@ FIELDS = {
     "Hyvatar": {"headshot", "body", "viewer", "cape", "cosmetics", "preview"},
     "HytaleONE": {"servers", "page"},
 }
-HOSTS = {"PlayerDB": "playerdb.co", "Hyvatar": "hyvatar.io", "HytaleONE": "hytale.one"}
+from pathlib import Path
+HOSTS = json.loads(Path(__file__).with_name("htll_sources.json").read_text(encoding="utf8"))
+APPEARANCE = HOSTS.pop("appearance")
+if any(not re.fullmatch(r"[a-z0-9.-]+", host) for host in [*HOSTS.values(), APPEARANCE]):
+    raise ValueError("Invalid provider configuration")
 COSMETIC_PATH = "/render/cosmetic/cape/Cape_Forest_Guardian.Green.Neck_Piece"
 VISUALS = {"head":"", "body":"full/", "cape":"cape/", "viewer":"glb/"}
 VISUAL_QUERY = {"head":"", "body":"size=256&rotate=-30", "cape":"size=256&rotate=180",
@@ -31,11 +35,15 @@ VISUAL_QUERY = {"head":"", "body":"size=256&rotate=-30", "cape":"size=256&rotate
 def documented_route(url, cap):
     u = urlsplit(url)
     host = u.hostname
+    if host == APPEARANCE:
+        return (public_url(url, host) and cap == IMAGE_CAP
+                and re.fullmatch(r"/(fullbody|headshot)/[A-Za-z0-9_]{3,16}", u.path)
+                and re.fullmatch(r"size=(256|512)(&rotation=(-90|90|180))?", u.query))
     if host not in HOSTS.values() or not public_url(url,host):
         return False
-    if host == "playerdb.co":
+    if host == HOSTS["PlayerDB"]:
         return cap==DATA_CAP and not u.query and bool(re.fullmatch(r"/api/player/hytale/[A-Za-z0-9_-]{1,36}",u.path))
-    if host == "hytale.one":
+    if host == HOSTS["HytaleONE"]:
         try:
             query = parse_qs(u.query,keep_blank_values=True,strict_parsing=True)
         except ValueError:
@@ -151,7 +159,7 @@ class PublicAdapter:
         if self.name == "PlayerDB":
             if not re.fullmatch(r"[A-Za-z0-9_-]{1,36}", query):
                 raise ValueError("Invalid identity query")
-            return "https://playerdb.co/api/player/hytale/" + quote(query, safe=""), DATA_CAP
+            return "https://" + HOSTS[self.name] + "/api/player/hytale/" + quote(query, safe=""), DATA_CAP
         if self.name == "HytaleONE":
             if (type(page) is not int or not 1<=page<=10000
                     or tag is not None and not re.fullmatch(r"[a-z0-9-]{1,32}",tag)):
@@ -161,7 +169,7 @@ class PublicAdapter:
                 args["page"]=page
             if tag is not None:
                 args["tag"]=tag
-            return "https://hytale.one/api/v1/servers?" + urlencode(args), DATA_CAP
+            return "https://" + HOSTS[self.name] + "/api/v1/servers?" + urlencode(args), DATA_CAP
         if self.name == "Hyvatar":
             view=view or self.view
             if view=="cosmetic":

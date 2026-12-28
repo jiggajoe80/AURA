@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, Mock, patch
 import aiohttp
 import discord
 
+import legacy_host
 from cogs.switchblade_qualification import qualification_config
 from switchblade import GUILD, OWNER, restricted_request
 from switchblade_public import DATA_CAP, PublicAdapter, PublicIntelligence, PublicResponse, documented_route, public_get
@@ -50,7 +51,7 @@ def response_fixture(*chunks, status=200, headers=None, length=None):
 
 
 async def startup(bot, env):
-    import main
+    import legacy_host as main
 
     with (patch.dict(os.environ, env, clear=True),
           patch.object(bot.settings, "refresh", AsyncMock()),
@@ -60,7 +61,7 @@ async def startup(bot, env):
 
 class MatchedQualification(unittest.IsolatedAsyncioTestCase):
     async def test_default_and_incomplete_startup_keep_qualification_and_b_dormant(self):
-        import main
+        import legacy_host as main
 
         for env in ({}, {"AURA_SWITCHBLADE_QUALIFICATION": "private"}):
             async with main.AuraBot() as bot:
@@ -86,7 +87,7 @@ class MatchedQualification(unittest.IsolatedAsyncioTestCase):
         }), (CHANNEL, ["Hyvatar"]))
 
     async def test_configured_startup_binds_real_transport_and_private_command(self):
-        import main
+        import legacy_host as main
 
         def interaction(actor=OWNER, channel=CHANNEL, guild=GUILD):
             return SimpleNamespace(user=SimpleNamespace(id=actor), guild_id=guild, channel_id=channel,
@@ -186,7 +187,7 @@ class MatchedQualification(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(constructor.call_count, 3)
 
     async def test_public_channel_and_global_collision_prevent_registration(self):
-        import main
+        import legacy_host as main
 
         for channel, global_rows in (
             (fixture_channel(public=True), []), (fixture_channel(), [{"name": "sb-qualify"}]),

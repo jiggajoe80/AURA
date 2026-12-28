@@ -293,7 +293,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
                 await app.close()
 
     async def test_dormant_and_explicit_application_startup_owner_privacy_and_shutdown(self):
-        import main
+        import legacy_host as main
         peer = Peer(dict(event=event(), route_revision=1, routes={}))
         channel_id = 123456789012345678
         with TemporaryDirectory(dir=Path.cwd()) as directory, patch("aiohttp.ClientSession", return_value=peer.session) as constructor:

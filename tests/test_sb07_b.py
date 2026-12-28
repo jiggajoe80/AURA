@@ -99,7 +99,7 @@ class IsolatedHost(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(report["snapshot_fields"], {"population": True, "roster": False, "capacity": False})
 
     async def test_default_and_invalid_binding_remain_dormant(self):
-        import main
+        import legacy_host as main
         for env in ({}, {**ENV, PREFIX + "_URL": "https://isolated.example/htll/v3?x=y"}):
             async with main.AuraBot() as bot:
                 await startup(bot, env)
@@ -108,7 +108,7 @@ class IsolatedHost(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(BridgeBinding.from_env({**ENV, PREFIX + "_STATUS_TOKEN": ENV[PREFIX + "_OBSERVE_TOKEN"]}))
 
     async def test_normal_host_scoped_reads_snapshot_withdrawal_and_status(self):
-        import main
+        import legacy_host as main
         settings = copy.deepcopy(V["initial"])
         settings["features"]["administration"] = True
         fixture = WireFixture()
@@ -162,7 +162,7 @@ class IsolatedHost(unittest.IsolatedAsyncioTestCase):
                 store.close()
 
     async def test_bound_chat_and_durable_event_receipts_do_not_republish_after_ack_loss(self):
-        import main
+        import legacy_host as main
         settings = copy.deepcopy(V["initial"])
         settings["features"].update(chat_enabled=True, discord_to_hytale=True, hytale_to_discord=True)
         settings["destinations"]["chat_channels"] = ["100"]

@@ -83,7 +83,7 @@ class DurableLookupSettings(unittest.IsolatedAsyncioTestCase):
 
 class CommunityStartup(unittest.IsolatedAsyncioTestCase):
     async def test_no_community_commands_without_valid_explicit_host(self):
-        import main
+        import legacy_host as main
         for env in ({}, {**ENV, "AURA_SWITCHBLADE_COMMUNITY_GUILD_ID": "1"}):
             async with main.AuraBot() as bot:
                 await startup(bot, env)
@@ -91,7 +91,7 @@ class CommunityStartup(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(len(bot.tree.get_commands()), 23)
 
     async def test_private_and_community_share_provider_budgets(self):
-        import main
+        import legacy_host as main
         async with main.AuraBot() as bot:
             await startup(bot, {**ENV, **QUALIFICATION_ENV})
             private = bot.get_cog("PrivateQualification").public
@@ -100,7 +100,7 @@ class CommunityStartup(unittest.IsolatedAsyncioTestCase):
                 self.assertIs(adapter, community.providers[provider])
 
     async def test_guild_publication_member_permissions_and_inflight_visibility(self):
-        import main
+        import legacy_host as main
         source = Source()
         async with main.AuraBot() as bot:
             bot.settings.request = source.request

@@ -11,7 +11,7 @@ from guild_settings import Settings, SettingsError
 
 class Visibility(unittest.IsolatedAsyncioTestCase):
     async def test_selected_channel_and_saved_owner_toggle(self):
-        import main
+        import legacy_host as main
         def invoke(user=OWNER,channel=CHANNEL):
             i=interaction(user)
             i.channel_id=channel

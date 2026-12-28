@@ -10,7 +10,7 @@ from switchblade_host import PREFIX
 
 class Reads(unittest.IsolatedAsyncioTestCase):
     async def test_owner_suite(self):
-        import main
+        import legacy_host as main
         env={**QUALIFICATION_ENV,PREFIX:"isolated",PREFIX+"_SOURCES":"Universe.getPlayerCount",
              PREFIX+"_URL":"https://fixture.invalid:18444/htll/v3",PREFIX+"_OBSERVE_TOKEN":"x"*96,
              PREFIX+"_RECEIVER_REVISION":"rx",PREFIX+"_NATIVE_REVISION":"dan",

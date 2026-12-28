@@ -9,6 +9,7 @@ from uuid import uuid4
 from switchblade import *
 from switchblade_local import LocalPreferences
 from switchblade_public import PublicIntelligence
+import legacy_host
 from cogs.switchblade_candidate import SwitchbladeCandidate
 
 # These two package inputs are explicitly bound by SB-10/Inputs.sha256.
