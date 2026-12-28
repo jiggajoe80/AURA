@@ -23,6 +23,7 @@ FIELDS = {
 }
 from pathlib import Path
 HOSTS = json.loads(Path(__file__).with_name("htll_sources.json").read_text(encoding="utf8"))
+DIRECTORY=HOSTS.pop("directory")
 APPEARANCE = HOSTS.pop("appearance")
 if any(not re.fullmatch(r"[a-z0-9.-]+", host) for host in [*HOSTS.values(), APPEARANCE]):
     raise ValueError("Invalid provider configuration")
@@ -35,6 +36,14 @@ VISUAL_QUERY = {"head":"", "body":"size=256&rotate=-30", "cape":"size=256&rotate
 def documented_route(url, cap):
     u = urlsplit(url)
     host = u.hostname
+    if host == DIRECTORY:
+        if not public_url(url,host) or cap!=DATA_CAP:return False
+        if re.fullmatch(r"/servers/[0-9a-f-]{36}",u.path):return not u.query
+        query=parse_qs(u.query,keep_blank_values=True)
+        return (u.path=="/servers" and set(query)<={"patchline","page","q"} and
+                query.get("patchline",["release"]) in (["release"],["pre-release"]) and
+                all(len(values)==1 for values in query.values()) and
+                bool(re.fullmatch(r"[1-9][0-9]{0,3}",query.get("page",["1"])[0])))
     if host == APPEARANCE:
         return (public_url(url, host) and cap == IMAGE_CAP
                 and re.fullmatch(r"/(fullbody|headshot)/[A-Za-z0-9_]{3,16}", u.path)
@@ -342,4 +351,5 @@ def bind_public_lookup(bot, names):
         if name not in adapters:
             adapters[name] = PublicAdapter(name, public_get)
     return PublicIntelligence({name: adapters[name] for name in names})
+
 

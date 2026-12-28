@@ -287,37 +287,14 @@ class Product(commands.Cog):
         except Exception as exc:
             log.warning("HTLL telemetry held (%s)",type(exc).__name__)
 
-        if os.getenv("RENDER") and datetime.now(timezone.utc)<datetime(2026,12,28,16,tzinfo=timezone.utc):
-            await self.verify_cards()
-
-    async def verify_cards(self):
-        # Bounded deployment qualification only. No Discord interaction or outbound chat.
-        query="Jabberwocky0638"
-        images=set()
-        for position,(key,angle) in enumerate([("headshot","front")]+[("profile",a) for a in ANGLES]):
-            if position:await asyncio.sleep(5.3)
-            try:
-                result=await self.present(key,self.owner,query,angle)
-                embed=result["embed"]
-                require(embed.description.startswith("**Jabberwocky0638 · Hytale UUID**") and
-                        "62339987-bbad-4975-ab18-cd731b452dbb" in embed.description)
-                query="62339987-bbad-4975-ab18-cd731b452dbb"
-                file=result["file"]
-                data=file.fp.read()
-                file.close()
-                images.add(data)
-                log.info("HTLL hosted %s %s identity and PNG verified bytes=%d distinct=%d",key,angle,len(data),len(images))
-            except Exception as exc:log.warning("HTLL hosted %s %s held %s",key,angle,type(exc).__name__)
-        try:
-            result=await self.present("servers",self.owner,"survival")
-            require(result["view"].items)
-            log.info("HTLL hosted directory verified results=%d description=%s",len(result["view"].items),bool(result["view"].items[0]["blurb"]))
-        except Exception as exc:log.warning("HTLL hosted directory held %s",type(exc).__name__)
-        try:
-            result=await self.present("servers",self.owner,"The Left Lair",branch="Pre-release")
-            item=next(row for row in result["view"].items if row["slug"]=="local:community")
-            log.info("HTLL hosted TLL lookup verified branch=%s basis=%s count=%d",item["branch"],item["basis"],item["playersOnline"])
-        except Exception as exc:log.warning("HTLL hosted TLL lookup held %s",type(exc).__name__)
+        if os.getenv("RENDER") and datetime.now(timezone.utc)<datetime(2026,12,28,18,tzinfo=timezone.utc):
+            for branch in ("Release","Pre-release"):
+                try:
+                    result=await self.present("servers",self.owner,branch=branch)
+                    view=result["view"]
+                    log.info("HTLL directory %s matches=%d evidence=%s",branch,len(view.items),
+                             sorted({r["basis"] for r in view.items}))
+                except Exception as exc:log.warning("HTLL directory %s held %s",branch,type(exc).__name__)
 
     async def native(self):
         try:
@@ -405,7 +382,9 @@ class Product(commands.Cog):
                     if key=="reply":
                         chat=self.bot.get_cog("Chat")
                         outcome=await chat.forward(interaction.channel,interaction.user,interaction.id,kwargs["query"],"slash")
-                        result={"content":{"accepted":"Hytale accepted your global message.",
+                        result={"content":{"disabled":"No game send. Check /htll-chat routing for slash access in this channel.",
+                                "unavailable":"No game send. Check /htll-chat status and use plain text without mentions.",
+                                "accepted":"Hytale accepted your global message.",
                                 "uncertain":"Delivery uncertain. Do not repeat."}.get(outcome,"Message not sent. Check channel access and use plain text.")}
                     else:
                         result = await self.present(key, user, channel=interaction.channel_id, **kwargs)
@@ -446,18 +425,18 @@ class Product(commands.Cog):
     @ac.command(name="htll-servers",description=FEATURES["servers"][1])
     @ac.default_permissions()
     @ac.guild_only()
-    @ac.describe(search="Optional search words",tag="Game mode tag",region="Discover snapshot region or directory country code, such as US or DE")
+    @ac.describe(search="Optional search words",tag="Game mode tag",region="Directory country code, such as US or DE")
     async def servers(self,interaction:discord.Interaction,search:str="",tag:str=None,region:str=None,
                       branch:Literal["All","Release","Pre-release"]="All",sort:Literal["rating","players","newest"]="rating"):
         await self.run(interaction,"servers",query=search,tag=tag,region=region,sort=sort,branch=branch)
 
     @servers.autocomplete("region")
     async def regions(self,interaction:discord.Interaction,current:str):
-        return [ac.Choice(name=k,value=k) for k in ("NA East","NA West","South America","Europe Central","Europe West","Europe East","US","CA","DE","GB","AU","FR","BR") if current.lower() in k.lower()]
+        return [ac.Choice(name=k,value=k) for k in ("US","CA","DE","GB","AU","FR","BR") if current.lower() in k.lower()]
 
     @servers.autocomplete("tag")
     async def tags(self,interaction:discord.Interaction,current:str):
-        return [ac.Choice(name=k,value=k) for k in ("survival","pve","pvp","economy","minigames","modded","parkour","adventure","rpg","build","arena") if current.lower() in k]
+        return [ac.Choice(name=k,value=k) for k in ("survival","pve","pvp","economy","minigames","modded","parkour","adventure","rpg","build") if current.lower() in k]
 
     @ac.command(name="htll-guide", description=FEATURES["guide"][1])
     @ac.default_permissions()
@@ -509,5 +488,6 @@ async def setup(bot):
     cog = Product(bot,guild,owner)
     await bot.add_cog(cog,guild=discord.Object(id=guild))
     bot.htll_product = cog
+
 
 

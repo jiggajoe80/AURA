@@ -4,7 +4,6 @@ from datetime import datetime,timezone
 from zoneinfo import ZoneInfo
 from urllib.parse import urlencode
 import discord
-from htll_sources_local import DISCOVER,DISCOVER_DATE
 from switchblade_public import public_get,HOSTS,DATA_CAP
 
 origin="https://"+HOSTS["HytaleONE"]
@@ -28,13 +27,13 @@ async def get(path):
         return response.body.decode("utf8")
 
 def classify(row,page):
-    versions=set(re.findall(r'"version":"(\d+\.\d+\.\d+(?:-pre\.\d+)?)","peakPlayers":',page))
+    versions=set(re.findall(r'"version":"(\d+\.\d+\.\d+(?:-pre(?:\.\d+)+)?)","peakPlayers":',page))
     declared=bool(re.search(r'\bpre[- ]?release\b',row["name"],re.I))
     if len(versions)==1:
         v=versions.pop()
-        if "-pre." in v:return "Pre-release","build label"
+        if "-pre." in v:return "Pre-release","reported build"
         if declared:return "Unverified","conflicting title and build"
-        return "Release","build label"
+        return "Release","reported build"
     if declared:return "Pre-release","advertised only"
     return "Unverified","no branch evidence"
 
@@ -52,6 +51,63 @@ def eastern(stamp):
     check(dt.tzinfo and dt.timestamp()<=time.time()+5)
     return dt.astimezone(ZoneInfo("America/New_York")).strftime("%b %d, %Y · %I:%M %p %Z")
 
+
+from switchblade_public import DIRECTORY
+tools_lock=asyncio.Lock()
+tools_next=0
+async def tools_get(path):
+    global tools_next
+    async with tools_lock:
+        check(tools_next-time.monotonic()<3)
+        await asyncio.sleep(max(0,tools_next-time.monotonic()))
+        tools_next=time.monotonic()+1.2
+        r=await public_get("https://"+DIRECTORY+path,DATA_CAP)
+        if r.status==429:tools_next=time.monotonic()+max(60,int(r.headers.get("retry-after","60")))
+        check(r.status==200 and "text/html" in r.headers.get("content-type",""))
+        return r.body.decode("utf8")
+
+def table(page,branch,n):
+    check('patchline:"'+branch.lower()+'"' in page)
+    paging=re.search(r'total:(\d+),featuredTotal:\d+,totalTracked:\d+,page:(\d+),pageSize:(\d+)',page)
+    check(paging and int(paging[2])==n)
+    rows=[]
+    def plain(chunk):
+        return " ".join(html.unescape(re.sub("<[^>]*>"," ",chunk)).split())
+    for tr in re.findall(r"<tr\b[^>]*>(.*?)</tr>",page,re.S):
+        fields=re.findall(r"<td\b[^>]*>(.*?)</td>",tr,re.S)
+        if not fields:continue
+        check(len(fields)==7)
+        match=re.search(r'href="/servers/([a-f0-9-]{36})"[^>]*>(.*?)</a>',fields[1])
+        check(match)
+        name=plain(match[2])
+        address=plain(fields[2]).strip().lower()
+        check(name and address)
+        region=plain(fields[4])
+        row=dict(uid=match[1],name=name,address=address,branch=branch,basis="directory",
+             tags=[plain(fields[3])],area=region,observed=datetime.now(timezone.utc).isoformat())
+        for field,key in zip(fields[-2:],("likes","favorites")):
+            count=plain(field).replace(",","")
+            if count.isdigit():row[key]=int(count)
+        rows.append(row)
+    check(rows or int(paging[1])==0 or n>1)
+    return rows,int(paging[1])>n*int(paging[3])
+
+async def details(row):
+    try:
+        page=await tools_get("/servers/"+row["uid"])
+        check('id:"'+row["uid"]+'"' in page)
+        stamp=re.search(r'lastDataPointAt:"([^"]+)"',page)
+        if stamp:row["stamp"]=eastern(stamp[1])
+        m=re.search(r'hytaleCreatedAt:"[^"]+",description:("(?:[^"\\]|\\.)*")',page)
+        if m:return clean(json.loads(m[1].replace("\\x3C","\\u003C")))[:800]
+    except Exception:pass
+    return None
+
+def endpoint(row):
+    host=row["address"].lower().strip().rstrip(".")
+    if ":" not in host:host+=":"+str(row.get("port") or 5520)
+    return host
+
 class Results(discord.ui.View):
     def __init__(self,product,user,search="",tag=None,region=None,sort="rating",branch="All"):
         super().__init__(timeout=180)
@@ -61,10 +117,13 @@ class Results(discord.ui.View):
         self.items=[]
         self.more=True
         self.page=0
+        self.toolpages={key:1 for key in ("Release","Pre-release") if branch in ("All",key)}
+        self.one_more=True
+        self.targets={}
         self.branch=branch
         self.seen=set()
         self.partial=False
-        self.home_checked=False
+        self.probe=0
         self.search=search.strip().lower()
         self.guard=asyncio.Lock()
         self.args=dict(limit=5,sort=sort)
@@ -75,92 +134,79 @@ class Results(discord.ui.View):
         if tag:
             check(re.fullmatch("[a-z0-9-]{1,32}",tag))
             self.args.update(tag=tag)
-        self.area=None
-        if region and region.casefold() in {"na east","na west","south america","europe central","europe east","europe west"}:
-            self.area=region.casefold()
-        elif region:
+        if region:
             check(re.fullmatch("[a-z]{2}",region.lower()))
             self.args.update(country=region.lower())
-    async def home(self):
-        from hytale_bridge import Operation
-        from htll_sources_local import COMMUNITY
-        if self.area and self.area not in [t.casefold() for t in COMMUNITY["tags"]]:return None
-        if "country" in self.args or ("tag" in self.args and self.args["tag"] not in COMMUNITY["tags"]):return None
-        if not any(self.search in name.lower() for name in [COMMUNITY["name"],*COMMUNITY["aliases"]]):return None
-        cog=self.product.bot.get_cog("Hytale")
-        try:
-            view=await self.product.native()
-            if not view:raise ValueError("no observation")
-            branch,basis=COMMUNITY["branch"],"owner-confirmed"
-            try:
-                runtime=await cog._safe_query(Operation.SNAPSHOT)
-                build=runtime.snapshot.fields["version"]
-                if re.fullmatch(r"\d+\.\d+\.\d+(-pre\.\d+)?",build):
-                    branch="Pre-release" if "-pre." in build else "Release"
-                    basis="running build"
-            except Exception:pass
-            if self.branch not in ("All",branch):return None
-            return dict(name=COMMUNITY["name"],slug="local:community",branch=branch,basis=basis,
-                observed=view["at"],playersOnline=view["count"],playersMax=view["capacity"],
-                blurb=COMMUNITY["blurb"],tags=COMMUNITY["tags"],likes=COMMUNITY["likes"],favorites=COMMUNITY["favorites"],snapshot=True)
-        except Exception:
-            if self.branch in ("All",COMMUNITY["branch"]):
-                return dict(COMMUNITY,snapshot=True,basis="Discover snapshot")
-            return None
 
     async def fetch(self):
-        candidate=None
-        if not self.home_checked:
-            self.home_checked=True
-            candidate=await self.home()
-            if "country" not in self.args and self.branch!="Release":
-                for row in DISCOVER:
-                    if row["slug"]=="local:community":continue
-                    if self.area and self.area not in [t.casefold() for t in row["tags"]]:continue
-                    if self.search not in row["name"].lower() or ("tag" in self.args and self.args["tag"] not in row["tags"]):continue
-                    self.items.append(dict(row,basis="Discover snapshot",snapshot=True))
-        try:
-            if self.area:self.more=False
-            else:await self.external()
-        except Exception:
-            self.partial=True
-            self.more=False
-            if not candidate and not self.items:raise
-        if candidate and not any(x["name"].casefold()==candidate["name"].casefold() for x in self.items):
-            self.items.append(candidate)
-        if self.page==1:
-            self.items.sort(key=lambda r:bool(r.get("snapshot")))
-            if self.args["sort"]=="players":self.items.sort(key=lambda r:r.get("playersOnline") if type(r.get("playersOnline")) is int else -1,reverse=True)
-
-    async def external(self):
-        args=dict(self.args,page=self.page+1)
-        pre=self.branch=="Pre-release" and not self.search
-        if pre:
-            args.update(q=("pre-release","prerelease","pre release")[self.page],page=1)
-        q=urlencode(args)
-        data=json.loads(await get("/api/v1/servers?"+q))
-        paging=data["pagination"]
-        check(paging["page"]==args["page"] and type(paging["hasMore"]) is bool and len(data["servers"])<=5)
-        seen=self.seen
+        self.partial=False
         fresh=[]
-        for row in data["servers"]:
-            check(re.fullmatch("[a-zA-Z0-9_-]{1,100}",row["slug"]) and row["name"].strip())
-            check("country" not in self.args or row["country"]==self.args["country"])
-            check("tag" not in self.args or self.args["tag"] in row["tags"])
-            if row["slug"] not in seen:
-                row["observed"]=datetime.now(timezone.utc).isoformat()
-                seen.add(row["slug"])
-                if any(r.get("snapshot") and r["name"].casefold()==row["name"].casefold() for r in self.items):continue
-                if self.branch!="All":
-                    row["blurb"]=await listing(row)
-                    if row.get("branch")!=self.branch:continue
-                fresh.append(row)
+        good=False
+        if "country" in self.args:
+            self.toolpages.clear()
+        for branch,n in list(self.toolpages.items()):
+            try:
+                args={} if branch=="Release" else dict(patchline=branch.lower())
+                if n>1:args["page"]=n
+                if self.search:args["q"]=self.args["q"]
+                rows,more=table(await tools_get("/servers"+("?"+urlencode(args) if args else "")),branch,n)
+                good=True
+                if more:self.toolpages[branch]+=1
+                else:del self.toolpages[branch]
+                for row in rows:
+                    if "tag" in self.args and self.args["tag"] not in row["tags"][0].lower():continue
+                    key=endpoint(row)
+                    if key in self.targets:
+                        existing=self.targets[key]
+                        if "uid" not in existing:existing.update(row)
+                        elif existing["branch"]!=branch:existing["branch"]="Release + Pre-release"
+                        continue
+                    self.targets[key]=row
+                    fresh.append(row)
+            except Exception:
+                self.partial=True
+                del self.toolpages[branch]
+        if self.one_more:
+            try:
+                args=dict(self.args,page=self.page+1)
+                pre=self.branch=="Pre-release" and not self.search and self.probe<3
+                if pre:args.update(q=("pre-release","prerelease","pre release")[self.probe],page=1)
+                data=json.loads(await get("/api/v1/servers?"+urlencode(args)))
+                paging=data["pagination"]
+                check(paging["page"]==args["page"] and type(paging["hasMore"]) is bool and len(data["servers"])<=5)
+                good=True
+                for row in data["servers"]:
+                    check(re.fullmatch("[a-zA-Z0-9_-]{1,100}",row["slug"]) and row["name"].strip())
+                    check("country" not in self.args or row["country"]==self.args["country"])
+                    check("tag" not in self.args or self.args["tag"] in row["tags"])
+                    if row["slug"] in self.seen:continue
+                    self.seen.add(row["slug"])
+                    key=endpoint(row)
+                    row["observed"]=datetime.now(timezone.utc).isoformat()
+                    if key in self.targets:
+                        dest=self.targets[key]
+                        for k in ("playersOnline","playersMax","country","lastPingAt","slug"):
+                            if k in row:dest[k]=row[k]
+                        dest["tags"]=list(dict.fromkeys(dest["tags"]+row["tags"]))
+                        continue
+                    if self.branch!="All":
+                        row["blurb"]=await listing(row)
+                        if row.get("branch")!=self.branch:continue
+                    self.targets[key]=row
+                    fresh.append(row)
+                if pre:self.probe+=1
+                else:self.page+=1
+                self.one_more=pre or (paging["hasMore"] and self.page<10000)
+            except Exception:
+                self.partial=True
+                self.one_more=False
+        check(good)
+        if self.args["sort"]=="players":
+            fresh.sort(key=lambda r:r.get("playersOnline") if type(r.get("playersOnline")) is int else -1,reverse=True)
         self.items.extend(fresh)
-        self.page+=1
-        self.more=self.page<3 if pre else paging["hasMore"] and self.page<10000
+        self.more=bool(self.toolpages) or self.one_more
     async def render(self,index):
-        for _ in range(1):
-            if index>=len(self.items) and self.more:await self.fetch()
+        if index>=len(self.items) and self.more:await self.fetch()
         if index>=len(self.items):
             self.index=len(self.items)
             self.previous.disabled=not self.items
@@ -170,18 +216,27 @@ class Results(discord.ui.View):
             return discord.Embed(title="HTLL Servers 🍀",description=msg+" Branch coverage is partial."+(" Choose Next to continue." if self.more else ""),colour=0x276749)
         check(0<=index<len(self.items))
         row=self.items[index]
-        if "blurb" not in row:row["blurb"]=await listing(row)
+        if "blurb" not in row:
+            if "uid" in row:
+                row["blurb"]=await details(row)
+                if not row.get("slug"):
+                    try:
+                        data=json.loads(await get("/api/v1/servers?"+urlencode(dict(q=row["name"][:100],limit=5))))
+                        match=next(r for r in data["servers"] if endpoint(r)==endpoint(row))
+                        for k in ("playersOnline","playersMax","lastPingAt","country"):row[k]=match.get(k)
+                    except Exception:pass
+            else:row["blurb"]=await listing(row)
         def number(k):
             v=row.get(k)
             return str(v) if type(v) is int and v>=0 else "—"
         tags=" · ".join(clean(t) for t in row.get("tags") or [])[:450]
-        lines=[tags or "Tags unavailable","Country · "+clean((row.get("country") or "—").upper())+f"   |   Branch · {row.get('branch','Unverified')} ({row.get('basis','unknown')})",
+        lines=[tags or "Tags unavailable",clean(row.get("area") or (row.get("country") or "Region unknown").upper())+f"   |   Branch · {row.get('branch','Unverified')} ({row.get('basis','unknown')})",
                "**Players**  "+number("playersOnline")+" / "+number("playersMax")]
-        if row.get("snapshot"):lines.append("Discover snapshot · "+DISCOVER_DATE)
         for key in ("likes","favorites"):
             if number(key)!="—":lines.append(key.title()+" · "+number(key))
-        if self.partial:lines.append("External directory unavailable")
-        if row.get("observed"):lines.append("Players observed · "+eastern(row["observed"]))
+        if row.get("stamp"):lines.append("Directory sample · "+row["stamp"])
+        if self.partial:lines.append("One directory could not be verified")
+        if row.get("observed"):lines.append("Observed · "+eastern(row["observed"]))
         if row.get("lastPingAt"):lines.append("Last server check · "+eastern(row["lastPingAt"]))
         lines.extend(["━━━━━━━━━━━━━━━━━━",row["blurb"] or "Description unavailable."])
         embed=discord.Embed(title=clean(row["name"])[:240],description="\n".join(lines),colour=0x276749)
@@ -210,6 +265,7 @@ class Results(discord.ui.View):
     async def previous(self,i,b):await self.move(i,-1)
     @discord.ui.button(label="Next",style=discord.ButtonStyle.primary)
     async def next(self,i,b):await self.move(i,1)
+
 
 
 

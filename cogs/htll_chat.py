@@ -42,7 +42,7 @@ async def register(bot,group):
         check(len(rows)==1 and old["application_id"]==str(app) and old["guild_id"]==str(GUILD)
               and old["description"]==payload["description"] and str(old["default_member_permissions"])=="0"
               and [o["name"] for o in old["options"]]==["status","channel","clear","set","announce"])
-        written=await http.upsert_guild_command(app,GUILD,payload=payload)
+        written=await bot.http.edit_guild_command(app,GUILD,int(old["id"]),payload={"options":payload["options"]})
         check(written["id"]==old["id"])
         rows=await existing()
     if not rows:
@@ -113,7 +113,8 @@ class Chat(commands.Cog):
             async with asyncio.timeout(20):await register(self.bot,self.group)
             self.ready=True
             self.task=asyncio.create_task(self.consume(),name="HTLL chat")
-        except Exception:log.warning("HTLL chat registration held")
+        except Exception as exc:
+            log.error("HTLL chat registration held type=%s code=%s",type(exc).__name__,getattr(exc,"code",None))
     @commands.Cog.listener()
     async def on_disconnect(self):
         self.connected=False
@@ -138,6 +139,7 @@ class Chat(commands.Cog):
                 self.link.opened=time.time()
                 state=await self.link.state()
                 self.routes=set(state["settings"]["chat_channels"])
+                log.info("HTLL routing ready channels=%d",len(self.routes))
                 log.info("HTLL policy=%s revision=%s native=%s",state.get('chat_policy'),state["settings"]["revision"],bool(state["game_generation"]))
                 await self.link.stream(state,self.handle)
             except Exception:
@@ -327,4 +329,5 @@ async def setup(bot):
     link=Link(os.environ)
     check((link.guild,link.owner)==(GUILD,OWNER) and bot.intents.message_content and bot.intents.guild_messages)
     await bot.add_cog(Chat(bot,link),guild=discord.Object(id=link.guild))
+
 
