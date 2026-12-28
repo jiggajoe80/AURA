@@ -52,12 +52,29 @@ class ProductTest(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await self.bot.close()
     async def test_reconcile(self):
-        self.assertEqual(set(self.registry),{"htll-"+k for k in [*FEATURES,"visibility","chat","admin","events"]})
+        self.assertEqual(set(self.registry),{("htll-say" if k=="reply" else "htll-"+k) for k in [*FEATURES,"visibility","chat","admin","events"]})
         count=self.writes
         await self.product.reconcile(True)
         self.assertEqual(count,self.writes)
         self.assertFalse(any(c.name.startswith(("sb-","htll-")) for c in self.bot.tree.get_commands()))
         self.assertTrue(self.registry["htll-visibility"]["options"][0]["autocomplete"])
+    async def test_in_place_say_rename(self):
+        old = self.registry.pop("htll-say")
+        self.registry["htll-reply"] = dict(old, name="htll-reply")
+
+        async def edit(app, guild, command_id, payload):
+            self.assertEqual(command_id, int(old["id"]))
+            self.assertEqual(payload, {"name": "htll-say"})
+            self.registry["htll-say"] = dict(self.registry.pop("htll-reply"), **payload)
+            return self.registry["htll-say"]
+
+        self.bot.http.edit_guild_command = AsyncMock(side_effect=edit)
+        await self.product.reconcile(retire=True)
+        self.assertNotIn("htll-reply", self.registry)
+        self.assertEqual(self.registry["htll-say"], old)
+        await self.product.reconcile(retire=True)
+        self.bot.http.edit_guild_command.assert_awaited_once()
+
     async def test_access(self):
         p=self.product
         for key in FEATURES:

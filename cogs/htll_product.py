@@ -37,6 +37,10 @@ FEATURES = {
     "reply": (SYSTEM, "Send a message to global Hytale chat from an authorized channel"),
     "guide": (PREFS, "Explore the HTLL commands available to you"),
 }
+def command_name(key):
+    return "htll-say" if key == "reply" else "htll-" + key
+
+
 PUBLIC = {"community":"🌎","profile":"🧙","servers":"🗺️","reply":"💬"}
 RETIRED = {"htll-skin","htll-headshot"} | {"sb-" + key for key in (
     "status", "community", "qualify", "player", "avatar", "servers", "guide",
@@ -202,7 +206,7 @@ class Product(commands.Cog):
         for key,icon in PUBLIC.items():
             if key=="reply" and not reply:continue
             if not self.permitted(key,user):continue
-            line=f"\n\n{icon}  **/htll-{key}**\n{FEATURES[key][1]}"
+            line=f"\n\n{icon}  **/{command_name(key)}**\n{FEATURES[key][1]}"
             if len(cards[-1].description)+len(line)>1900:
                 cards.append(card("HTLL Command Guide 🍀","Continued"))
             cards[-1].description+=line
@@ -232,13 +236,26 @@ class Product(commands.Cog):
             current = await inventory()
             expected = {}
             for key in [*FEATURES, "visibility"]:
-                name = "htll-" + key
+                name = command_name(key)
                 require(name not in global_names)
                 command = self.bot.tree.get_command(name, guild=discord.Object(id=guild))
                 definition = command.to_dict(self.bot.tree)
                 payload = {k:definition[k] for k in ("name","description","type","options","nsfw")}
                 row = self.prefs.get(key)
                 payload["default_member_permissions"] = None if row["members"] and row["enabled"] else "0"
+                if key == "reply":
+                    require("htll-reply" not in global_names)
+                    legacy = current.get("htll-reply")
+                    if legacy:
+                        require(retire and name not in current)
+                        old_payload = dict(payload, name="htll-reply",
+                                           default_member_permissions=legacy.get("default_member_permissions"))
+                        require(signature(legacy) == signature(old_payload))
+                        renamed = await http.edit_guild_command(app, guild, int(legacy["id"]),
+                                                              payload={"name": name})
+                        require(renamed["name"] == name and renamed["id"] == legacy["id"])
+                        del current["htll-reply"]
+                        current[name] = renamed
                 existing = current.get(name)
                 if existing and signature(existing) != signature(payload):
                     old={"profile":"Find a Hytale account by name or UUID and see its headshot",
@@ -415,7 +432,7 @@ class Product(commands.Cog):
     async def profile(self,interaction:discord.Interaction,player:str,angle:Literal["front","right","back","left"]="front"):
         await self.run(interaction,"profile",query=player,angle=angle)
 
-    @ac.command(name="htll-reply",description=FEATURES["reply"][1])
+    @ac.command(name="htll-say",description=FEATURES["reply"][1])
     @ac.default_permissions()
     @ac.guild_only()
     @ac.describe(message="Global in-game message. Reply privacy only controls Discord confirmation.")
@@ -471,14 +488,14 @@ class Product(commands.Cog):
         for name in FEATURES:
             row = self.prefs.get(name)
             audience = ("Members" if row["members"] else "Owner") if row["enabled"] else "Off"
-            embed.add_field(name="/htll-"+name,value=audience+" · "+("Private" if row["private"] else "Public"))
+            embed.add_field(name="/"+command_name(name),value=audience+" · "+("Private" if row["private"] else "Public"))
         await interaction.followup.send(embed=embed,ephemeral=True)
 
     @visibility.autocomplete("feature")
     async def choices(self, interaction: discord.Interaction, current: str):
         if interaction.guild_id != self.guild or interaction.user.id != self.owner:
             return []
-        return [ac.Choice(name="/htll-"+k,value=k) for k in FEATURES if current.lower() in "/htll-"+k][:25]
+        return [ac.Choice(name="/"+command_name(k),value=k) for k in FEATURES if current.lower() in "/"+command_name(k)][:25]
 
 
 async def setup(bot):

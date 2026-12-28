@@ -283,7 +283,7 @@ class Chat(commands.Cog):
                     await self.link.change(i.id,s)
                 owner=str(self.link.owner)
                 lines=[f"<#{cid}> · verified revision {s['revision']}"]
-                for key,label in [("incoming","From game"),("auto","Automatic"),("native","Discord replies"),("slash","/htll-reply")]:
+                for key,label in [("incoming","From game"),("auto","Automatic"),("native","Discord replies"),("slash","/htll-say")]:
                     lines.append(label+" · "+("on" if allowed(s,cid,key,owner,owner) else "off"))
                 lines.append("Members · "+("on" if row.get("members") else "off"))
                 lines.append("Individual overrides")
