@@ -17,6 +17,11 @@ def safe(value,limit):
           and not any(k in value for k in ("@","<#","<:","<a:","</")))
     return value
 
+def is_relay_post(message, bot_id):
+    return (message.author.id == bot_id and not message.webhook_id
+            and message.content.startswith("**[Hytale] "))
+
+
 def signature(command):
     def option(o):
         return (o["name"],o["type"],o["description"],bool(o.get("required")),
@@ -274,6 +279,7 @@ class Chat(commands.Cog):
                 or author.bot or self.inflight>=4):return "unavailable"
         self.inflight+=1
         attempted=False
+        stage="input"
         try:
             text=safe(content,500)
             name=safe(author.display_name,80)
@@ -281,6 +287,7 @@ class Chat(commands.Cog):
             if author.id!=self.link.owner:
                 name=safe(name[:50]+" · "+str(author.id),80)
             async with asyncio.timeout(10):
+                stage="policy"
                 state=await self.link.state()
                 gen=state["game_generation"]
                 s=state["settings"]
@@ -292,24 +299,32 @@ class Chat(commands.Cog):
                 if message:await asyncio.sleep(.25)
                 async with self.lock:
                     if message:
+                        stage="reply readback"
                         latest=await channel.fetch_message(source)
                         check(not latest.edited_at and latest.content==content and latest.author.id==author.id
                             and not latest.webhook_id and not latest.attachments and not latest.stickers
                             and latest.type==message.type and latest.created_at.timestamp()>=max(self.since,time.time()-10))
                         if kind=="native":
                             ref=latest.reference
-                            check(ref.channel_id==channel.id and ref.message_id==message.reference.message_id)
+                            stage="reference"
+                            check(ref and ref.channel_id in (None,channel.id)
+                                  and ref.message_id==message.reference.message_id)
                             receipt=self.link.receipts.get((channel.id,ref.message_id))
                             check(receipt and receipt[0]==gen)
                             original=await channel.fetch_message(ref.message_id)
-                            check(original.author.id==channel.guild.me.id and not original.webhook_id and not original.edited_at
+                            stage="relay provenance"
+                            check(original.channel.id==channel.id and is_relay_post(original,channel.guild.me.id)
+                                  and not original.edited_at
                                   and hashlib.sha256(original.content.encode()).digest()==receipt[1])
                     else:
                         check(self.bot.htll_product.permitted("reply",author.id))
                     check(permitted(channel) and self.connected and self.bot.is_ready())
+                    stage="game dispatch"
                     attempted=True
                     return await self.link.request("chat.send",payload,revision=s["revision"],generation=gen,chat_mode=kind)
-        except Exception:
+        except Exception as exc:
+            if kind=="native":
+                log.warning("HTLL native reply held stage=%s type=%s",stage,type(exc).__name__)
             return "uncertain" if attempted else "unavailable"
         finally:self.inflight-=1
 
@@ -321,7 +336,14 @@ class Chat(commands.Cog):
         created=message.created_at.timestamp()
         if created<max(self.since,time.time()-6) or created>time.time()+1:return
         kind="native" if message.type==discord.MessageType.reply else "auto"
-        if kind=="native" and (not message.reference or (message.channel.id,message.reference.message_id) not in self.link.receipts):return
+        if kind=="native":
+            ref=message.reference
+            if not ref or ref.channel_id not in (None,message.channel.id):return
+            if (message.channel.id,ref.message_id) not in self.link.receipts:
+                original=ref.resolved
+                if isinstance(original,discord.Message) and is_relay_post(original,self.bot.user.id):
+                    log.info("HTLL native reply held without a current relay receipt")
+                return
         result=await self.forward(message.channel,message.author,message.id,message.content,kind,message)
         if result in ("accepted","uncertain","rejected"):log.info("HTLL chat to game %s",result)
 

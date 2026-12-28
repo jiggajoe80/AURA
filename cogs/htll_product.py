@@ -384,7 +384,7 @@ class Product(commands.Cog):
                         outcome=await chat.forward(interaction.channel,interaction.user,interaction.id,kwargs["query"],"slash")
                         result={"content":{"disabled":"No game send. Check /htll-chat routing for slash access in this channel.",
                                 "unavailable":"No game send. Check /htll-chat status and use plain text without mentions.",
-                                "accepted":"Hytale accepted your global message.",
+                                "accepted":discord.utils.escape_markdown(kwargs["query"].strip()),
                                 "uncertain":"Delivery uncertain. Do not repeat."}.get(outcome,"Message not sent. Check channel access and use plain text.")}
                     else:
                         result = await self.present(key, user, channel=interaction.channel_id, **kwargs)

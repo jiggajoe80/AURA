@@ -59,18 +59,20 @@ def mentioned_me(msg: discord.Message, me: discord.ClientUser) -> bool:
     c = (msg.content or "").lower()
     return "@aura" in c or "@aura-bot" in c or "aura-bot" in c
 
-async def is_reply_to_me(msg: discord.Message, me_id: int) -> bool:
+async def referenced_message(msg: discord.Message) -> Optional[discord.Message]:
     if not msg.reference or not msg.reference.message_id:
-        return False
+        return None
     try:
-        ref = msg.reference.cached_message
+        ref = msg.reference.resolved
+        if not isinstance(ref, discord.Message):
+            ref = msg.reference.cached_message
         if ref is None:
             ch = msg.channel
             if isinstance(ch, (discord.TextChannel, discord.Thread)):
                 ref = await ch.fetch_message(msg.reference.message_id)
-        return (ref.author.id == me_id) if ref else False
-    except Exception:
-        return False
+        return ref if isinstance(ref, discord.Message) else None
+    except discord.HTTPException:
+        return None
 
 class AutoReply(commands.Cog):
     def __init__(self, bot: commands.Bot):
@@ -156,8 +158,14 @@ class AutoReply(commands.Cog):
         if me is None:
             return
 
+        ref = await referenced_message(message)
+        if ref is not None and self.bot.get_cog("Chat") is not None:
+            from cogs.htll_chat import is_relay_post
+
+            if is_relay_post(ref, me.id):
+                return
         got_mention = mentioned_me(message, me)
-        got_reply = await is_reply_to_me(message, me.id)
+        got_reply = ref is not None and ref.author.id == me.id
         if not (got_mention or got_reply):
             return
 
