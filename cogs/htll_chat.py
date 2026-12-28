@@ -17,6 +17,18 @@ def safe(value,limit):
           and not any(k in value for k in ("@","<#","<:","<a:","</")))
     return value
 
+def game_chat_name(author):
+    # Hytale can render decorative Discord nickname glyphs as question marks.
+    for candidate in (author.display_name, author.name):
+        try:
+            name = safe(candidate, 80)
+        except ValueError:
+            continue
+        if name.isascii() and not any(char in name for char in "[]<>"):
+            return name
+    return "Discord user"
+
+
 def is_relay_post(message, bot_id):
     return (message.author.id == bot_id and not message.webhook_id
             and message.content.startswith("**[Hytale] "))
@@ -290,10 +302,7 @@ class Chat(commands.Cog):
         stage="input"
         try:
             text=safe(content,500)
-            name=safe(author.display_name,80)
-            check(not any(x in name for x in "[]<>"))
-            if author.id!=self.link.owner:
-                name=safe(name[:50]+" · "+str(author.id),80)
+            name=game_chat_name(author)
             async with asyncio.timeout(10):
                 stage="policy"
                 state=await self.link.state()
