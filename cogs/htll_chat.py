@@ -79,19 +79,27 @@ async def publish_once(link,channel,event,expiry):
     if len(content)>2000:return "suppressed"
     url=Route("POST","/channels/{channel_id}/messages",channel_id=channel.id).url
     # Separate one-shot POST. No automatic retries on errors or rate limits.
-    headers={"Authorization":"Bot "+os.environ["DISCORD_TOKEN"],"User-Agent":f"DiscordBot (https://discordpy.readthedocs.io, {discord.__version__})"}
+    headers={"Authorization":"Bot "+os.environ["DISCORD_TOKEN"],"Accept-Encoding":"identity","User-Agent":f"DiscordBot (https://discordpy.readthedocs.io, {discord.__version__})"}
     data={"content":content,"allowed_mentions":{"parse":[]},"nonce":nonce,"enforce_nonce":True,"flags":4}
     async with link.http().post(url,json=data,headers=headers,allow_redirects=False,
             timeout=aiohttp.ClientTimeout(total=min(3,expiry-time.time()))) as r:
         if r.status in (400,401,403,404,429):return "suppressed"
-        if r.status!=200:return "uncertain"
-        body=await r.json()
+        if r.status!=200:
+            log.warning("HTLL relay POST returned HTTP %s",r.status)
+            return "uncertain"
+        try:
+            body=await r.json()
+        except (ValueError, aiohttp.ClientError) as exc:
+            log.warning("HTLL relay receipt decode failed type=%s",type(exc).__name__)
+            return "uncertain"
         verified=(body.get("channel_id")==str(channel.id) and body.get("id")
               and body.get("author",{}).get("id")==str(channel.guild.me.id)
               and body.get("content")==content)
         if verified and event["type"]=="chat.global" and hasattr(link,"receipts"):
             link.receipts[channel.id,int(body["id"])]=(event["game_generation"],hashlib.sha256(content.encode()).digest())
             while len(link.receipts)>2048:link.receipts.popitem(last=False)
+        if not verified:
+            log.warning("HTLL relay receipt did not match the posted message")
         return "delivered" if verified else "uncertain"
 
 class Chat(commands.Cog):
