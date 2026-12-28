@@ -73,7 +73,7 @@ class ProductTest(unittest.IsolatedAsyncioTestCase):
         fresh=Preferences(self.bot.settings,TLL_GUILD_ID)
         await fresh.update()
         self.assertTrue(fresh.get("profile")["private"])
-        self.assertFalse(fresh.get("skin")["private"])
+        self.assertFalse(fresh.get("community")["private"])
         await p.prefs.update("profile",access="off")
         self.assertNotIn("/htll-profile",str(p.guide_card(OWNER_ID).to_dict()))
         self.assertFalse(p.permitted("profile",OWNER_ID))
@@ -89,7 +89,7 @@ class ProductTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(Stale):summarize(view)
     async def test_privacy(self):
         p=self.product
-        i=SimpleNamespace(guild_id=TLL_GUILD_ID,user=SimpleNamespace(id=3,bot=False),response=AsyncMock(),followup=AsyncMock())
+        i=SimpleNamespace(channel_id=1,guild_id=TLL_GUILD_ID,user=SimpleNamespace(id=3,bot=False),response=AsyncMock(),followup=AsyncMock())
         await p.run(i,"guide")
         i.response.send_message.assert_awaited_once()
         await p.prefs.update("guide","private","members")

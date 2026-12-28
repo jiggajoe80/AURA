@@ -31,13 +31,14 @@ PREFS = "Preferences"
 FEATURES = {
     "ping": (SYSTEM, COMMANDS["htll-ping"]),
     "status": (SYSTEM, COMMANDS["htll-status"]),
-    "community": (SYSTEM, "See connected players, world activity and spectators"),
-    "profile": (PLAYERS, "Find a Hytale account by name or UUID and see its headshot"),
-    "skin": (PLAYERS, "View a player's full outfit from a selected angle"),
-    "servers": (PLAYERS, "Search public Hytale servers by keyword, page or tag"),
+    "community": (SYSTEM, "See current population and activity across worlds"),
+    "profile": (PLAYERS, "Find a player by username or UUID and view their outfit"),
+    "servers": (PLAYERS, "Browse and filter Hytale servers"),
+    "reply": (SYSTEM, "Send a message to global Hytale chat from an authorized channel"),
     "guide": (PREFS, "Explore the HTLL commands available to you"),
 }
-RETIRED = {"sb-" + key for key in (
+PUBLIC = {"community":"🌎","profile":"🧙","servers":"🗺️","reply":"💬"}
+RETIRED = {"htll-skin","htll-headshot"} | {"sb-" + key for key in (
     "status", "community", "qualify", "player", "avatar", "servers", "guide",
     "visibility", "check", "lookup", "lookup-settings")}
 DEFAULT = {"enabled": True, "private": False, "members": False}
@@ -73,7 +74,7 @@ class Preferences:
         self.persisted = False
 
     def get(self, name):
-        return self.rows.get(name, DEFAULT).copy()
+        return self.rows.get("skin" if name=="profile" else name, DEFAULT).copy()
 
     async def read(self):
         status, _, body = await self.settings.request("GET", feature_file=True)
@@ -81,7 +82,7 @@ class Preferences:
             require(self.settings.available())
             old = self.settings.public_lookup(int(self.guild))
             rows = {key: dict(DEFAULT, private=old["visibility"] == "private")
-                    for key in FEATURES if key not in ("ping", "status", "guide")}
+                    for key in ("skin","profile","servers","community")}
             return rows, None
         require(status == 200)
         entry = json.loads(body)
@@ -101,7 +102,7 @@ class Preferences:
                 self.rows = rows
                 return
             require(name in FEATURES)
-            row = rows.setdefault(name, DEFAULT.copy())
+            row = rows.setdefault("skin" if name=="profile" else name, DEFAULT.copy())
             if mode in ("public", "private"):
                 row["private"] = mode == "private"
             if access:
@@ -164,19 +165,18 @@ def activity(embed, view, dashboard=False):
     groups = summarize(view)
     at = int(wire_instant(view["at"]).timestamp())
     population = _players(view["count"], view["capacity"])
+    line="**Players online**  "+population
     if dashboard:
-        embed.set_field_at(2, name="Community Activity", value="**Players online**\n" + population, inline=False)
-        while len(embed.fields) > 3:
-            embed.remove_field(3)
-    else:
-        embed.description = "**Players online**\n" + population
-    for role, label in (("survival","⚔️ Survival"),("minigame","🎮 Mini-games"),("arena","🏟️ Arena")):
-        text = "Breakdown unavailable"
+        embed.set_field_at(2,name=f"Community Activity · Observed <t:{at}:T>",value=line,inline=False)
+        while len(embed.fields)>3:embed.remove_field(3)
+    else:embed.description=line
+    for role,label in (("survival","⚔️ Survival"),("minigame","🎮 Mini-games"),("arena","🏟️ Arena")):
+        value="Unavailable"
         if groups and role in groups:
-            n, watching = groups[role]
-            text = f"{n-watching} playing · {watching} spectating"
-        embed.add_field(name=label, value=text, inline=True)
-    embed.add_field(name="All worlds", value=f"Observed <t:{at}:T> · <t:{at}:R>", inline=False)
+            n,watching=groups[role]
+            value=f"{n-watching} playing"
+        embed.add_field(name=label,value=value,inline=True)
+    if not dashboard:embed.add_field(name=f"All worlds · Observed <t:{at}:T>",value="\u200b",inline=False)
     return embed
 
 
@@ -197,16 +197,29 @@ class Product(commands.Cog):
         return (self.available and key in self.ready and row["enabled"]
                 and (user == self.owner or row["members"]))
 
-    def guide_card(self, user):
-        embed = card("HTLL Command Guide 🍀", "Explore The Left Lair through A.U.R.A.")
-        for section in (SYSTEM, PLAYERS, PREFS):
-            lines = [f"**/htll-{name}** · {description}" for name,(group,description) in FEATURES.items()
-                     if section == group and self.permitted(name, user)]
-            if section == PREFS and user == self.owner and "visibility" in self.ready:
-                lines.append("**/htll-visibility** · Manage access and reply privacy")
-            if lines:
-                embed.add_field(name=section, value="\n".join(lines), inline=False)
-        return embed
+    def guide_cards(self,user,reply=False):
+        cards=[card("HTLL Command Guide 🍀","Explore The Left Lair through A.U.R.A.")]
+        for key,icon in PUBLIC.items():
+            if key=="reply" and not reply:continue
+            if not self.permitted(key,user):continue
+            line=f"\n\n{icon}  **/htll-{key}**\n{FEATURES[key][1]}"
+            if len(cards[-1].description)+len(line)>1900:
+                cards.append(card("HTLL Command Guide 🍀","Continued"))
+            cards[-1].description+=line
+        if len(cards)==1 and "/htll-" not in cards[0].description:
+            cards[0].description+="\n\nNo public commands available here."
+        return cards
+
+    def guide_card(self,user):
+        return self.guide_cards(user)[0]
+
+    async def can_reply(self,user,channel):
+        from htll_routes import allowed
+        try:
+            state=await self.bot.get_cog("Chat").link.state()
+            return bool(state.get("chat_policy")=="AB-R2" and state["game_generation"] and
+                        allowed(state["settings"],str(channel),"slash",str(user),str(self.owner)))
+        except Exception:return False
 
     async def reconcile(self, retire=False):
         async with self.registration:
@@ -228,7 +241,10 @@ class Product(commands.Cog):
                 payload["default_member_permissions"] = None if row["members"] and row["enabled"] else "0"
                 existing = current.get(name)
                 if existing and signature(existing) != signature(payload):
-                    require(existing["description"] == payload["description"])
+                    old={"profile":"Find a Hytale account by name or UUID and see its headshot",
+                         "servers":"Search public Hytale servers by keyword, page or tag",
+                         "community":"See connected players, world activity and spectators"}
+                    require(existing["description"] in (payload["description"],old.get(key)))
                 if not existing or signature(existing) != signature(payload):
                     written = await http.upsert_guild_command(app, guild, payload=payload)
                     require(not existing or written["id"] == existing["id"])
@@ -252,6 +268,9 @@ class Product(commands.Cog):
         self.started = True
         try:
             await self.prefs.update()
+            restored,_=await self.prefs.read()
+            require(restored==self.prefs.rows)
+            log.info("HTLL preferences reverified saved=%s rows=%d",self.prefs.persisted,len(restored))
             await self.reconcile(retire=True)
             self.available = True
         except Exception:
@@ -267,6 +286,38 @@ class Product(commands.Cog):
                 log.warning("HTLL telemetry unavailable")
         except Exception as exc:
             log.warning("HTLL telemetry held (%s)",type(exc).__name__)
+
+        if os.getenv("RENDER") and datetime.now(timezone.utc)<datetime(2026,12,28,16,tzinfo=timezone.utc):
+            await self.verify_cards()
+
+    async def verify_cards(self):
+        # Bounded deployment qualification only. No Discord interaction or outbound chat.
+        query="Jabberwocky0638"
+        images=set()
+        for position,(key,angle) in enumerate([("headshot","front")]+[("profile",a) for a in ANGLES]):
+            if position:await asyncio.sleep(5.3)
+            try:
+                result=await self.present(key,self.owner,query,angle)
+                embed=result["embed"]
+                require(embed.description.startswith("**Jabberwocky0638 · Hytale UUID**") and
+                        "62339987-bbad-4975-ab18-cd731b452dbb" in embed.description)
+                query="62339987-bbad-4975-ab18-cd731b452dbb"
+                file=result["file"]
+                data=file.fp.read()
+                file.close()
+                images.add(data)
+                log.info("HTLL hosted %s %s identity and PNG verified bytes=%d distinct=%d",key,angle,len(data),len(images))
+            except Exception as exc:log.warning("HTLL hosted %s %s held %s",key,angle,type(exc).__name__)
+        try:
+            result=await self.present("servers",self.owner,"survival")
+            require(result["view"].items)
+            log.info("HTLL hosted directory verified results=%d description=%s",len(result["view"].items),bool(result["view"].items[0]["blurb"]))
+        except Exception as exc:log.warning("HTLL hosted directory held %s",type(exc).__name__)
+        try:
+            result=await self.present("servers",self.owner,"The Left Lair",branch="Pre-release")
+            item=next(row for row in result["view"].items if row["slug"]=="local:community")
+            log.info("HTLL hosted TLL lookup verified branch=%s basis=%s count=%d",item["branch"],item["basis"],item["playersOnline"])
+        except Exception as exc:log.warning("HTLL hosted TLL lookup held %s",type(exc).__name__)
 
     async def native(self):
         try:
@@ -306,9 +357,10 @@ class Product(commands.Cog):
             embed.add_field(name="Community observation",value="Stale · waiting for a fresh reading")
         return activity(embed, view, True) if view else embed
 
-    async def present(self, key, user, query="", angle="front", page=1, tag=None):
-        if key == "guide":
-            return {"embed": self.guide_card(user)}
+    async def present(self,key,user,query="",angle="front",tag=None,region=None,sort="rating",branch="All",channel=None):
+        if key=="guide":
+            show=self.permitted("reply",user) and await self.can_reply(user,channel)
+            return {"cards":self.guide_cards(user,show)}
         if key == "ping":
             result = await self.bot.get_cog("Hytale")._safe_query(Operation.PING)
             return {"embed": render_ping(result, version=VERSION)}
@@ -321,38 +373,24 @@ class Product(commands.Cog):
                 activity(embed, view)
             return {"embed": embed}
         query = query.strip()
-        if key == "servers":
-            row, = await self.public.lookup(query, directory=True, page=page, tag=tag)
-            fields = row["fields"]
-            items = fields["servers"]
-            stamp = int(datetime.fromisoformat(row["observed_at"]).timestamp())
-            embed = card("HTLL Server Search 🍀", f"HytaleONE · Page {fields.get('page',page)} · Checked <t:{stamp}:R>")
-            for item in items:
-                title, _, info = item.partition(" · ")
-                embed.add_field(name=safe(title), value="Players · " + safe(info), inline=False)
-            if not items:
-                embed.description += "\nNo matches. Try a broader search."
-            return {"embed": embed}
+        if key=="servers":
+            from htll_directory import Results
+            result=Results(self,user,query,tag,region,sort,branch)
+            return {"embed":await result.render(0),"view":result}
         row, = await self.public.lookup(query, visual=False)
         name = row["fields"]["username"]
         identifier = str(UUID(row["fields"]["uuid"]))
         require(query.casefold() in (name.casefold(), identifier))
-        stamp = int(datetime.fromisoformat(row["observed_at"]).timestamp())
-        profile = key == "profile"
-        embed = card("HTLL Player Profile 🍀" if profile else "HTLL Player Skin 🍀",
-                     f"**{safe(name)}**\nPlayerDB · Checked <t:{stamp}:R>")
-        if profile:
-            embed.add_field(name="Hytale UUID", value=f"`{identifier}`", inline=False)
+        head = key=="headshot"
+        require(key in ("profile","headshot"))
+        embed=card("HTLL Player Headshot 🍀" if head else "HTLL Player Profile 🍀",
+                   f"**{safe(name)} · Hytale UUID**\n`{identifier}`")
         try:
-            image = await appearance(name, head=profile, angle=angle)
+            image = await appearance(name, head=head, angle=angle)
         except Exception:
             embed.add_field(name="Appearance unavailable", value="Try again later.", inline=False)
             return {"embed": embed}
-        if profile:
-            embed.set_thumbnail(url="attachment://htll.png")
-        else:
-            embed.set_image(url="attachment://htll.png")
-        embed.description += "\n" + ("Headshot" if profile else angle.title()+" view") + " · hytl.skin (may be cached)"
+        embed.set_image(url="attachment://htll.png")
         return {"embed": embed, "file": image}
 
     async def run(self, interaction, key, **kwargs):
@@ -364,7 +402,13 @@ class Product(commands.Cog):
         try:
             async with asyncio.timeout(16):
                 async with self.busy:
-                    result = await self.present(key, user, **kwargs)
+                    if key=="reply":
+                        chat=self.bot.get_cog("Chat")
+                        outcome=await chat.forward(interaction.channel,interaction.user,interaction.id,kwargs["query"],"slash")
+                        result={"content":{"accepted":"Hytale accepted your global message.",
+                                "uncertain":"Delivery uncertain. Do not repeat."}.get(outcome,"Message not sent. Check channel access and use plain text.")}
+                    else:
+                        result = await self.present(key, user, channel=interaction.channel_id, **kwargs)
         except Stale:
             result = {"content":"The last observation is stale. Try again shortly."}
         except Exception as exc:
@@ -372,6 +416,11 @@ class Product(commands.Cog):
             result = {"content":"Information unavailable. Check the input or try again in 10 seconds."}
         if not self.permitted(key,user) or self.prefs.get(key)["private"] != private:
             result = {"content":"Preferences changed. Please try again."}
+        if "cards" in result:
+            for embed in result["cards"]:
+                if self.permitted(key,user) and self.prefs.get(key)["private"]==private:
+                    await interaction.followup.send(embed=embed,ephemeral=private,allowed_mentions=NO_MENTIONS)
+            return
         await interaction.followup.send(**result, ephemeral=private, allowed_mentions=NO_MENTIONS)
 
     @ac.command(name="htll-community", description=FEATURES["community"][1])
@@ -384,23 +433,27 @@ class Product(commands.Cog):
     @ac.default_permissions()
     @ac.guild_only()
     @ac.describe(player="Hytale username or UUID")
-    async def profile(self, interaction: discord.Interaction, player:str):
-        await self.run(interaction,"profile",query=player)
+    async def profile(self,interaction:discord.Interaction,player:str,angle:Literal["front","right","back","left"]="front"):
+        await self.run(interaction,"profile",query=player,angle=angle)
 
-    @ac.command(name="htll-skin", description=FEATURES["skin"][1])
+    @ac.command(name="htll-reply",description=FEATURES["reply"][1])
     @ac.default_permissions()
     @ac.guild_only()
-    @ac.describe(player="Hytale username or UUID", angle="Select a view, including the back for equipped capes")
-    async def skin(self, interaction: discord.Interaction, player:str,
-                   angle:Literal["front","right","back","left"]="front"):
-        await self.run(interaction,"skin",query=player,angle=angle)
+    @ac.describe(message="Global in-game message. Reply privacy only controls Discord confirmation.")
+    async def reply(self,interaction:discord.Interaction,message:ac.Range[str,1,500]):
+        await self.run(interaction,"reply",query=message)
 
-    @ac.command(name="htll-servers", description=FEATURES["servers"][1])
+    @ac.command(name="htll-servers",description=FEATURES["servers"][1])
     @ac.default_permissions()
     @ac.guild_only()
-    @ac.describe(search="Keyword or server name", tag="Optional lowercase directory tag")
-    async def servers(self, interaction: discord.Interaction, search:str, page:ac.Range[int,1,10000]=1, tag:str=None):
-        await self.run(interaction,"servers",query=search,page=page,tag=tag)
+    @ac.describe(search="Optional search words",tag="Game mode tag",region="Two-letter country code, such as US or DE")
+    async def servers(self,interaction:discord.Interaction,search:str="",tag:str=None,region:str=None,
+                      branch:Literal["All","Release","Pre-release"]="All",sort:Literal["rating","players","newest"]="rating"):
+        await self.run(interaction,"servers",query=search,tag=tag,region=region,sort=sort,branch=branch)
+
+    @servers.autocomplete("tag")
+    async def tags(self,interaction:discord.Interaction,current:str):
+        return [ac.Choice(name=k,value=k) for k in ("survival","pve","pvp","economy","minigames","modded","parkour","adventure","rpg","build","arena") if current.lower() in k]
 
     @ac.command(name="htll-guide", description=FEATURES["guide"][1])
     @ac.default_permissions()
@@ -452,4 +505,5 @@ async def setup(bot):
     cog = Product(bot,guild,owner)
     await bot.add_cog(cog,guild=discord.Object(id=guild))
     bot.htll_product = cog
+
 

@@ -2,6 +2,7 @@
 import asyncio, base64, hashlib, json, re, time, uuid
 from datetime import datetime, timezone
 import aiohttp
+from htll_routes import validate_routes, allowed
 from switchblade import delivery_routes, wire_instant
 from switchblade_host import strict_json, PREFIX
 from hytale_bridge import Target
@@ -16,7 +17,8 @@ def utc(t):return datetime.fromtimestamp(t,timezone.utc).isoformat().replace("+0
 def enc(x):return base64.urlsafe_b64encode(json.dumps(x,separators=(",",":")).encode()).decode().rstrip("=")
 def route(i):return hashlib.sha256(("chat/"+str(i)).encode()).hexdigest()[:32]
 def validate(s):
-    check(set(s)=={"schema_version","revision","features","chat_channels"})
+    check(set(s)-{"channels"}=={"schema_version","revision","features","chat_channels"})
+    validate_routes(s)
     check(type(s["revision"]) is int and 0<s["revision"]<2**63 and type(s["schema_version"]) is int and s["schema_version"]==1)
     check(set(s["features"])==set(FLAGS) and all(type(x) is bool for x in s["features"].values()))
     ids=s["chat_channels"]
@@ -64,7 +66,7 @@ class Link:
         if self.session:await self.session.close()
     def headers(self,scope):
         return {"Authorization":"Bearer "+(self.b2 if scope in self.b2 else self.tokens)[scope],"Accept-Encoding":"identity"}
-    async def request(self,op,inputs,*,interaction=None,revision=None,generation=None,outcomes=None,oid=None):
+    async def request(self,op,inputs,*,interaction=None,revision=None,generation=None,outcomes=None,oid=None,chat_mode="auto"):
         start=time.time()
         q=dict(protocol_version=3,operation=op,request_id=uid(),issued_at=utc(start),
                expires_at=utc(start+7),inputs=inputs)
@@ -78,6 +80,7 @@ class Link:
             q["operation_id"]=uid()
             h.update({"X-HTLL-Guild":str(self.guild),"X-HTLL-Generation":generation,
                       "X-HTLL-Revision":str(revision)})
+        if op=="chat.send":h["X-HTLL-Chat-Mode"]=chat_mode
         if op=="capabilities.get":h["X-HTLL-B1"]=self.rx
         if outcomes is not None:h["X-HTLL-Route-Outcomes"]=enc(outcomes)
         body=json.dumps(q,ensure_ascii=False,separators=(",",":")).encode()
@@ -149,7 +152,7 @@ class Link:
             mode,ids=delivery_routes(e,dict(features=s["features"],destinations=s),
                 generation=e["game_generation"],epoch=ep,settled=last,now=datetime.now(timezone.utc))
             check(mode in ("eligible","suppressed","expired") and e["payload"]["message_id"]==e["event_id"])
-            routes={route(i):int(i) for i in ids}
+            routes={route(i):int(i) for i in ids if allowed(s,i,"incoming",None,None)}
         else:
             check(e["audience"]=="tll_activity")
             s=await self.request("b2.routes",{})

@@ -44,11 +44,13 @@ def documented_route(url, cap):
     if host == HOSTS["PlayerDB"]:
         return cap==DATA_CAP and not u.query and bool(re.fullmatch(r"/api/player/hytale/[A-Za-z0-9_-]{1,36}",u.path))
     if host == HOSTS["HytaleONE"]:
+        if cap==DATA_CAP and not u.query and re.fullmatch(r"/server/[a-zA-Z0-9_-]{1,100}",u.path):
+            return True
         try:
             query = parse_qs(u.query,keep_blank_values=True,strict_parsing=True)
         except ValueError:
             return False
-        return cap==DATA_CAP and u.path=="/api/v1/servers" and set(query)<={"q","limit","tag","page"} and query.get("limit")==["5"] and all(len(v)==1 for v in query.values())
+        return cap==DATA_CAP and u.path=="/api/v1/servers" and set(query)<={"q","limit","tag","page","country","sort"} and query.get("limit")==["5"] and all(len(v)==1 for v in query.values())
     if u.path==COSMETIC_PATH:
         return cap==IMAGE_CAP and u.query==VISUAL_QUERY["cosmetic"]
     for variant,prefix in VISUALS.items():
@@ -340,3 +342,4 @@ def bind_public_lookup(bot, names):
         if name not in adapters:
             adapters[name] = PublicAdapter(name, public_get)
     return PublicIntelligence({name: adapters[name] for name in names})
+
