@@ -119,7 +119,7 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
 
             emoji = commands["emoji"]
             children = {command.name: command for command in emoji.commands}
-            self.assertEqual(set(children), {"ids", "capture_all", "capture_filter"})
+            self.assertEqual(set(children), {"ids", "capture_all", "capture_filter", "library", "sources", "source"})
             member = SimpleNamespace(permissions=discord.Permissions.none())
             manager = SimpleNamespace(permissions=discord.Permissions(manage_guild=True))
             administrator = SimpleNamespace(permissions=discord.Permissions(administrator=True))

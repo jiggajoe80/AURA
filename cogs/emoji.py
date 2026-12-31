@@ -15,7 +15,10 @@ from pathlib import Path
 from typing import Dict, List, Tuple, Optional
 
 import discord
-from discord.ext import commands
+from discord.ext import commands, tasks
+
+from cogs.emoji_sources import EmojiSources
+from guild_settings import SettingsError
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data" / "emoji"
@@ -44,10 +47,27 @@ class EmojiCog(commands.Cog):
         self._pool_cache: Dict[str, Tuple[float, Pool]] = {}  # pool_file -> (loaded_at, pool)
         self._usable_cache: Dict[Tuple[int, str], Tuple[float, List[str]]] = {}  # (guild_id, bucket) -> (t, list)
         # cooldowns
+        self.sources = EmojiSources(bot)
+        self._denied_until = {}
         self._pending_channels = set()
         self._pending_users = set()
         self._chan_cool: Dict[int, float] = {}
         self._user_cool: Dict[Tuple[int, int], float] = {}
+
+    @commands.Cog.listener()
+    async def on_ready(self):
+        if not self.initialize_sources.is_running():
+            self.initialize_sources.start()
+
+    def cog_unload(self):
+        self.initialize_sources.cancel()
+
+    @tasks.loop(minutes=5)
+    async def initialize_sources(self):
+        try:
+            await self.sources.initialize()
+        except SettingsError as exc:
+            self.log.warning("AURA emoji source settings unavailable: %s", exc)
 
     def _resolve_pool_file(self, guild_id: int) -> str:
         return self.default_pool_file
@@ -171,10 +191,12 @@ class EmojiCog(commands.Cog):
         """Return (raw_count, usable_count, sample_list) for a bucket with a mixed sampler."""
         pool_file, pool = self._pool_for_guild(guild.id)
         raw = pool.get(bucket, [])
-        if not raw:
-            return 0, 0, []
-
-        usable = self._usable_emojis(guild, raw)
+        if bucket in ("autopost", "user_message"):
+            _, unicode_entries = self._split_custom_unicode(raw)
+            usable = unicode_entries + [str(emoji) for emoji in self.sources.available_emojis(None)]
+            raw = usable
+        else:
+            usable = self._usable_emojis(guild, raw)
         usable_cnt = len(usable)
         if usable_cnt == 0:
             return len(raw), 0, []
@@ -238,18 +260,24 @@ class EmojiCog(commands.Cog):
         if not self._cooldowns_ok(message, gc):
             return
 
+        if _now() < self._denied_until.get(message.channel.id, 0):
+            return
+        permissions = message.channel.permissions_for(message.guild.me)
+        if not (permissions.view_channel and permissions.read_message_history and permissions.add_reactions):
+            return
+
         # choose bucket based on author type
         bucket: BucketName = "user_message" if not message.author.bot else "autopost"
         pool_file, pool = self._pool_for_guild(message.guild.id)
         raw = pool.get(bucket, [])
-        if not raw:
-            return
-
-        usable = self._usable_emojis(message.guild, raw)
+        _, unicode_entries = self._split_custom_unicode(raw)
+        usable = unicode_entries + self.sources.available_emojis(
+            message.guild, external=permissions.external_emojis)
         if not usable:
             return
 
-        choice = random.choice(usable)
+        reaction = random.choice(usable)
+        choice = str(reaction)
         # Keep matching messages from racing while Discord processes the reaction.
         channel_key = message.channel.id
         user_key = (message.guild.id, message.author.id)
@@ -259,29 +287,22 @@ class EmojiCog(commands.Cog):
         self._pending_users.add(user_key)
         reacted = False
         try:
-            # add reaction
-            m = EMOJI_TAG_RE.fullmatch(choice)
-            if m:
-                # custom
-                emoji_id = int(m.group(2))
-                emoji_obj = discord.utils.get(self.bot.emojis, id=emoji_id)
-                if emoji_obj:
-                    await message.add_reaction(emoji_obj)
-                    reacted = True
-            else:
-                # unicode
-                await message.add_reaction(choice)
-                reacted = True
+            await message.add_reaction(reaction)
+            reacted = True
             if reacted:
                 self._mark_cooldowns(message, gc)
         except discord.Forbidden as e:
+            self._denied_until[channel_key] = _now() + 120
             self.log.warning("[emoji] react failed in %s with %s (%s)", bucket, pool_file, e, exc_info=True)
             await self._audit_log(
                 message,
                 bucket=bucket, emoji=choice, title="⚠️ Aura could not add an emoji",
                 detail="Discord denied the reaction. Check Add Reactions and external emoji access."
             )
+        except discord.NotFound:
+            self._denied_until[channel_key] = _now() + 30
         except Exception as e:
+            self._denied_until[channel_key] = _now() + 30
             self.log.warning("[emoji] react failed in %s with %s (%s)", bucket, pool_file, e, exc_info=True)
             await self._audit_log(
                 message,

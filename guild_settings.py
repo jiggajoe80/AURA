@@ -84,7 +84,7 @@ class Settings:
             return copy.deepcopy(DEFAULT)
         return copy.deepcopy(self.doc["guilds"].get(str(guild_id), DEFAULT))
 
-    async def request(self, method, *, etag=None, payload=None, feature_file=False):
+    async def request(self, method, *, etag=None, payload=None, feature_file=False, emoji_file=False):
         token = os.getenv("AURA_SETTINGS_GITHUB_TOKEN")
         if not token:
             self.doc = self.etag = None
@@ -99,6 +99,8 @@ class Settings:
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as session:
                 endpoint = URL.rsplit("/", 1)[0] + "/htll-features.json" if feature_file else URL
+                if emoji_file:
+                    endpoint = URL.rsplit("/", 1)[0] + "/emoji-sources.json"
                 async with session.request(method, endpoint, headers=headers, params=params,
                                            json=payload, allow_redirects=False) as response:
                     status = response.status
@@ -107,7 +109,7 @@ class Settings:
                         reset = int(response.headers.get("X-RateLimit-Reset") or 0)
                         wait = int(response.headers.get("Retry-After") or 60)
                         self.retry_after = time.monotonic() + max(wait, reset - time.time())
-                    elif status in (401, 403, 404) and not feature_file:
+                    elif status in (401, 403, 404) and not (feature_file or emoji_file):
                         self.doc = self.etag = None
                     return status, response.headers.get("ETag"), await response.read()
         except (aiohttp.ClientError, TimeoutError) as exc:

@@ -16,6 +16,9 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from guild_settings import SettingsError, valid_id
+from switchblade import GUILD, OWNER
+
 
 class EmojiIDs(commands.Cog):
     """Utility cog to list or download server emoji IDs."""
@@ -186,6 +189,93 @@ class EmojiIDs(commands.Cog):
     ) -> None:
         await inter.response.defer(ephemeral=True)
         await self.ids_file_callback(inter, filter, (filetype.value if filetype else "json"), as_file=True)
+
+
+    def _owner_sources(self, inter):
+        if inter.guild_id == GUILD and inter.user.id == OWNER and not inter.user.bot:
+            cog = self.bot.get_cog("EmojiCog")
+            return cog.sources if cog else None
+        return None
+
+    @staticmethod
+    def _guild_name(guild):
+        name = " ".join(guild.name.split())[:65]
+        return discord.utils.escape_markdown(discord.utils.escape_mentions(name))
+
+    @group.command(name="library", description="Inspect AURA's global custom emoji library.")
+    @app_commands.checks.has_permissions(administrator=True)
+    async def library(self, inter: discord.Interaction):
+        sources = self._owner_sources(inter)
+        if sources is None:
+            await inter.response.send_message("Available to the AURA owner in TLL.", ephemeral=True)
+            return
+        guilds = sources.guilds()
+        available = sum(not guild.unavailable for guild in guilds)
+        lines = [f"Connected servers: {len(guilds)} · Available: {available}"]
+        if sources.disabled is None:
+            lines.append("Saved source preferences are unavailable. General reactions use Unicode only.")
+        else:
+            lines.extend((f"Enabled sources: {sum(sources.enabled(guild) for guild in guilds)}",
+                          f"Usable custom emojis: {len(sources.available_emojis(None))}"))
+        await inter.response.send_message("\n".join(lines), ephemeral=True)
+
+    @group.command(name="sources", description="List the connected emoji sources and their status.")
+    @app_commands.checks.has_permissions(administrator=True)
+    async def sources(self, inter: discord.Interaction, page: app_commands.Range[int, 1] = 1):
+        sources = self._owner_sources(inter)
+        if sources is None:
+            await inter.response.send_message("Available to the AURA owner in TLL.", ephemeral=True)
+            return
+        guilds = sources.guilds()
+        page_size = 10
+        pages = max(1, (len(guilds) + page_size - 1) // page_size)
+        if page > pages:
+            await inter.response.send_message(f"Choose a page from 1 to {pages}.", ephemeral=True)
+            return
+        lines = [f"Emoji sources · page {page}/{pages}"]
+        for guild in guilds[(page - 1) * page_size:page * page_size]:
+            state = "Unavailable" if guild.unavailable else "Enabled" if sources.enabled(guild) else "Disabled"
+            if sources.disabled is None and not guild.unavailable:
+                state = "Preferences unavailable"
+            lines.append(f"{self._guild_name(guild)} · `{guild.id}` · {state}")
+        await inter.response.send_message("\n".join(lines), ephemeral=True,
+                                          allowed_mentions=discord.AllowedMentions.none())
+
+    @group.command(name="source", description="Enable or disable one server as a global emoji source.")
+    @app_commands.describe(server="Search by server name or enter its ID from /emoji sources",
+                           enabled="True to enable this source, False to disable it")
+    @app_commands.checks.has_permissions(administrator=True)
+    async def source(self, inter: discord.Interaction, server: str, enabled: bool):
+        sources = self._owner_sources(inter)
+        if sources is None:
+            await inter.response.send_message("Available to the AURA owner in TLL.", ephemeral=True)
+            return
+        guild = self.bot.get_guild(int(server)) if valid_id(server) else None
+        if guild is None:
+            await inter.response.send_message("Choose a connected server or use its ID from /emoji sources.",
+                                              ephemeral=True)
+            return
+        await inter.response.defer(ephemeral=True)
+        try:
+            await sources.set_enabled(str(guild.id), enabled)
+        except SettingsError:
+            await inter.followup.send("The saved change could not be verified. Check /emoji sources before retrying.",
+                                      ephemeral=True)
+            return
+        await inter.followup.send(f"{self._guild_name(guild)} · {'Enabled' if enabled else 'Disabled'} · saved",
+                                  ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
+    @source.autocomplete("server")
+    async def source_lookup(self, inter: discord.Interaction, current: str):
+        sources = self._owner_sources(inter)
+        if sources is None:
+            return []
+        query = current.casefold().strip()
+        return [
+            app_commands.Choice(name=f"{' '.join(guild.name.split())[:72]} · {guild.id}", value=str(guild.id))
+            for guild in sources.guilds()
+            if query in guild.name.casefold() or query in str(guild.id)
+        ][:25]
 
 
 async def setup(bot: commands.Bot) -> None:

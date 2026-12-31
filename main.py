@@ -79,6 +79,7 @@ def keep_alive():
 intents = discord.Intents.default()
 intents.message_content = True
 intents.guilds = True
+intents.emojis_and_stickers = True
 intents.messages = True
 
 class AuraBot(commands.Bot):
